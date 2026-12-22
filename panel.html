@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#14001f">
+<title>Panel de Control · Nequi (Computador)</title>
+<link rel="icon" type="image/png" sizes="64x64" href="./favicon-64.png">
+<link rel="apple-touch-icon" href="./apple-touch-icon.png">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#0d0414;
+  --bg-2:#160822;
+  --card:#1d0d2c;
+  --card-2:#261338;
+  --border:rgba(255,255,255,.1);
+  --border-strong:rgba(255,255,255,.18);
+  --text:#f7f2fb;
+  --muted:#b7a5c9;
+  --pink:#da0081;
+  --pink-hover:#f01797;
+  --green:#16c784;
+  --green-bg:rgba(22,199,132,.14);
+  --amber:#f59e0b;
+  --amber-bg:rgba(245,158,11,.15);
+  --red:#ef4444;
+  --red-bg:rgba(239,68,68,.15);
+  --blue:#38bdf8;
+  --blue-bg:rgba(56,189,248,.14);
+  --radius:16px;
+}
+html,body{height:100%;font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:radial-gradient(circle at 12% 0%,#2d0845 0%,#0d0414 55%);color:var(--text);-webkit-font-smoothing:antialiased}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+[hidden]{display:none !important}
+
+/* Lock Screen */
+#lock-screen{position:fixed;inset:0;z-index:200;display:flex;align-items:center;justify-content:center;padding:24px;background:radial-gradient(circle at 50% 18%,#3a0955 0%,#0e0316 68%)}
+.lock-card{width:100%;max-width:420px;background:rgba(27,11,42,.92);border:1px solid var(--border-strong);border-radius:24px;padding:34px 30px;box-shadow:0 30px 90px rgba(0,0,0,.6);backdrop-filter:blur(14px)}
+.lock-brand{display:flex;align-items:center;gap:14px;margin-bottom:22px}
+.lock-logo{width:50px;height:50px;border-radius:16px;background:#fff;display:grid;place-items:center;overflow:hidden;box-shadow:0 12px 26px rgba(218,0,129,.35)}
+.lock-logo img,.brand-badge img{width:100%;height:100%;object-fit:cover;display:block}
+.lock-brand h1{font-size:21px;font-weight:700;letter-spacing:-.01em}
+.lock-brand p{font-size:13px;color:var(--muted);margin-top:2px}
+.field-group{display:flex;flex-direction:column;gap:7px;margin-bottom:14px}
+.field-group label{font-size:12px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+.field-group input,.field-group select{width:100%;padding:12px 14px;border-radius:12px;border:1px solid var(--border-strong);background:rgba(9,3,15,.72);color:#fff;font-size:15px;outline:none;transition:border-color .15s,box-shadow .15s}
+.field-group input:focus,.field-group select:focus{border-color:var(--pink);box-shadow:0 0 0 3px rgba(218,0,129,.22)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:10px 16px;border-radius:11px;border:1px solid transparent;font-weight:600;font-size:13.5px;transition:transform .12s,background .15s,border-color .15s,opacity .15s;white-space:nowrap}
+.btn:active{transform:scale(.98)}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.btn-primary{background:var(--pink);color:#fff}
+.btn-primary:hover{background:var(--pink-hover)}
+.btn-ghost{background:rgba(255,255,255,.06);border-color:var(--border);color:var(--text)}
+.btn-ghost:hover{background:rgba(255,255,255,.11);border-color:var(--border-strong)}
+.btn-green{background:var(--green);color:#062317}
+.btn-green:hover{filter:brightness(1.08)}
+.btn-red{background:var(--red);color:#fff}
+.btn-red:hover{filter:brightness(1.08)}
+.btn-amber{background:var(--amber);color:#231502}
+.btn-amber:hover{filter:brightness(1.08)}
+.btn-sm{padding:7px 11px;font-size:12.5px;border-radius:9px}
+.btn-block{width:100%;padding:13px 16px;font-size:15px}
+.lock-error{min-height:20px;margin:8px 0 12px;font-size:13px;color:#ff849d}
+.lock-server-row{margin-top:16px;padding-top:14px;border-top:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:12px;color:var(--muted)}
+.lock-server-row code{color:#e6d8f5;background:rgba(255,255,255,.07);padding:3px 7px;border-radius:6px;max-width:230px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* App Shell */
+#panel-shell{display:flex;flex-direction:column;height:100vh;overflow:hidden}
+.topbar{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px 20px;background:rgba(19,6,31,.9);border-bottom:1px solid var(--border);backdrop-filter:blur(10px);flex-shrink:0}
+.topbar-left{display:flex;align-items:center;gap:14px;min-width:0}
+.brand-badge{width:38px;height:38px;border-radius:12px;background:#fff;display:grid;place-items:center;overflow:hidden;flex-shrink:0}
+.topbar-title h1{font-size:16px;font-weight:700;line-height:1.2}
+.topbar-title p{font-size:12px;color:var(--muted);display:flex;align-items:center;gap:8px;margin-top:2px}
+.conn-pill{display:inline-flex;align-items:center;gap:6px;padding:3px 9px;border-radius:999px;font-size:11.5px;font-weight:600;background:rgba(255,255,255,.07);color:var(--muted)}
+.conn-pill .dot{width:8px;height:8px;border-radius:50%;background:var(--amber)}
+.conn-pill.live{background:var(--green-bg);color:#7bf3c2}
+.conn-pill.live .dot{background:var(--green);box-shadow:0 0 0 4px rgba(22,199,132,.2)}
+.conn-pill.err{background:var(--red-bg);color:#fca5a5}
+.conn-pill.err .dot{background:var(--red)}
+.topbar-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+
+/* Main Split Layout */
+.workspace{display:grid;grid-template-columns:minmax(0,1fr) 390px;flex:1;min-height:0;overflow:hidden}
+.workspace.preview-hidden{grid-template-columns:minmax(0,1fr)}
+.main-col{display:flex;flex-direction:column;gap:16px;padding:18px 20px 26px;overflow-y:auto;min-width:0}
+
+/* Pending Requests Banner */
+#pending-banner{background:linear-gradient(135deg,rgba(218,0,129,.22),rgba(124,0,122,.2));border:1px solid rgba(218,0,129,.55);border-radius:var(--radius);padding:14px 16px;display:flex;flex-direction:column;gap:10px}
+.pending-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.pending-head strong{font-size:14px;display:flex;align-items:center;gap:8px}
+.pulse-dot{width:10px;height:10px;border-radius:50%;background:#ff4ab8;box-shadow:0 0 0 0 rgba(255,74,184,.7);animation:pulse 1.5s infinite}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(255,74,184,.7)}70%{box-shadow:0 0 0 10px rgba(255,74,184,0)}100%{box-shadow:0 0 0 0 rgba(255,74,184,0)}}
+.pending-list{display:flex;flex-direction:column;gap:8px}
+.pending-item{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 12px;border-radius:12px;background:rgba(13,4,20,.65);border:1px solid var(--border)}
+.pending-info{display:flex;flex-direction:column;gap:2px}
+.pending-info strong{font-size:14px}
+.pending-info span{font-size:12px;color:var(--muted)}
+.pending-actions{display:flex;align-items:center;gap:8px}
+
+/* KPI Grid */
+.kpi-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}
+.kpi{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:14px 15px}
+.kpi span{display:block;font-size:11.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+.kpi strong{display:block;margin-top:6px;font-size:22px;font-weight:700;letter-spacing:-.02em}
+.kpi.accent strong{color:#ff5ec2}
+.kpi.green strong{color:var(--green)}
+.kpi.amber strong{color:#fbbf24}
+
+/* Tabs & Filters */
+.section-card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:16px;display:flex;flex-direction:column;gap:14px}
+.section-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.section-head h2{font-size:15.5px;font-weight:700}
+.controls-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.search-input{padding:8px 12px;border-radius:10px;border:1px solid var(--border);background:rgba(9,3,15,.65);color:#fff;font-size:13px;min-width:210px;outline:none}
+.search-input:focus{border-color:var(--pink)}
+.filter-pills{display:flex;gap:6px;flex-wrap:wrap}
+.pill{padding:6px 11px;border-radius:999px;border:1px solid var(--border);background:rgba(255,255,255,.04);font-size:12px;color:var(--muted)}
+.pill.active{background:var(--pink);border-color:var(--pink);color:#fff;font-weight:600}
+
+/* Account Cards */
+.accounts-list{display:flex;flex-direction:column;gap:10px}
+.acc-card{background:var(--card-2);border:1px solid var(--border);border-radius:14px;padding:14px 16px;display:flex;flex-direction:column;gap:11px;transition:border-color .15s}
+.acc-card.pending{border-color:rgba(245,158,11,.6);box-shadow:0 0 0 1px rgba(245,158,11,.25)}
+.acc-card.suspended{border-color:rgba(239,68,68,.55);opacity:.92}
+.acc-top{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.acc-identity{display:flex;align-items:center;gap:12px;min-width:0}
+.avatar{width:42px;height:42px;border-radius:13px;background:linear-gradient(135deg,#3f1364,#da0081);display:grid;place-items:center;font-weight:700;font-size:15px;position:relative;flex-shrink:0}
+.avatar .online-dot{position:absolute;right:-2px;bottom:-2px;width:12px;height:12px;border-radius:50%;border:2px solid var(--card-2);background:#6b6376}
+.avatar .online-dot.on{background:var(--green)}
+.acc-name{font-size:15px;font-weight:700;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.acc-sub{font-size:12.5px;color:var(--muted);margin-top:2px}
+.status-badge{padding:3px 9px;border-radius:999px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.03em}
+.st-pending{background:var(--amber-bg);color:#fcd34d}
+.st-approved{background:var(--green-bg);color:#6ee7b7}
+.st-denied{background:var(--red-bg);color:#fca5a5}
+.st-suspended{background:rgba(239,68,68,.26);color:#fecaca}
+.st-idle{background:var(--blue-bg);color:#7dd3fc}
+.acc-balance{text-align:right}
+.acc-balance span{display:block;font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+.acc-balance strong{font-size:20px;font-weight:800;color:#fff}
+.acc-meta{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;padding:10px 12px;border-radius:10px;background:rgba(10,3,17,.5);font-size:12px}
+.acc-meta div span{display:block;color:var(--muted);font-size:11px}
+.acc-meta div strong{display:block;margin-top:2px;color:#f3eafa;word-break:break-word;font-weight:600}
+.acc-actions{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.acc-actions-left,.acc-actions-right{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.screen-chip{font-size:11.5px;color:#d6c5e8;background:rgba(255,255,255,.07);padding:4px 9px;border-radius:8px}
+.empty-state{text-align:center;padding:34px 16px;color:var(--muted);font-size:13.5px;border:1px dashed var(--border);border-radius:12px}
+
+/* Live Activity Feed */
+.activity-list{display:flex;flex-direction:column;gap:7px;max-height:280px;overflow-y:auto;padding-right:4px}
+.act-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 12px;border-radius:10px;background:rgba(10,3,17,.5);border:1px solid rgba(255,255,255,.05);font-size:12.5px}
+.act-left{display:flex;align-items:center;gap:9px;min-width:0}
+.act-tag{padding:2px 8px;border-radius:6px;font-size:11px;font-weight:700;text-transform:uppercase;flex-shrink:0}
+.act-tag.visit{background:var(--blue-bg);color:#7dd3fc}
+.act-tag.request{background:var(--amber-bg);color:#fcd34d}
+.act-tag.accept{background:var(--green-bg);color:#6ee7b7}
+.act-tag.deny,.act-tag.suspend,.act-tag.delete{background:var(--red-bg);color:#fca5a5}
+.act-tag.edit,.act-tag.balance,.act-tag.profile,.act-tag.login,.act-tag.pin,.act-tag.transfer,.act-tag.reactivate{background:rgba(218,0,129,.18);color:#f9a8d4}
+.act-text{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.act-time{font-size:11.5px;color:var(--muted);flex-shrink:0}
+
+/* Preview Sidebar (Computer App) */
+.preview-col{border-left:1px solid var(--border);background:rgba(14,5,23,.92);display:flex;flex-direction:column;padding:14px 16px;gap:12px;overflow-y:auto}
+.preview-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.preview-head h2{font-size:14px;font-weight:700}
+.preview-head p{font-size:11.5px;color:var(--muted);margin-top:2px}
+.preview-toolbar{display:flex;gap:6px;flex-wrap:wrap}
+.phone-bezel{width:326px;height:min(668px,calc(100vh - 185px));min-height:520px;max-width:100%;margin:0 auto;padding:10px;border-radius:36px;background:linear-gradient(160deg,#2c1d3d,#0f0717);border:2px solid rgba(255,255,255,.16);box-shadow:0 24px 60px rgba(0,0,0,.65);display:flex;flex-direction:column;position:relative;flex-shrink:0}
+.phone-notch{width:104px;height:18px;border-radius:999px;background:#09030f;margin:0 auto 8px;flex-shrink:0}
+.phone-screen{flex:1;border-radius:26px;overflow:hidden;background:#14001f;position:relative}
+.phone-screen iframe{width:100%;height:100%;border:0;display:block;background:#14001f}
+.preview-hint{font-size:11.5px;color:var(--muted);text-align:center;line-height:1.45}
+
+/* Instant Floating Notification Toasts (Accept/Deny) */
+#toast-stack{position:fixed;top:68px;right:16px;z-index:250;display:flex;flex-direction:column;gap:10px;width:360px;max-width:calc(100vw - 32px);pointer-events:none}
+.notif-toast{pointer-events:auto;background:rgba(29,12,46,.97);border:1px solid rgba(218,0,129,.75);border-radius:16px;padding:14px 15px;box-shadow:0 20px 55px rgba(0,0,0,.65);backdrop-filter:blur(12px);animation:slideIn .22s ease-out}
+@keyframes slideIn{from{opacity:0;transform:translateX(24px)}to{opacity:1;transform:none}}
+.notif-toast-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
+.notif-toast-head strong{font-size:13.5px;color:#ff7ac9}
+.notif-toast p{font-size:12.5px;color:#e9def5;line-height:1.4;margin-bottom:10px}
+.notif-toast-actions{display:flex;gap:8px}
+
+/* Modals */
+.modal-backdrop{position:fixed;inset:0;z-index:300;background:rgba(7,2,12,.76);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:20px}
+.modal-card{width:100%;max-width:540px;max-height:90vh;overflow-y:auto;background:var(--card);border:1px solid var(--border-strong);border-radius:20px;padding:22px;box-shadow:0 28px 80px rgba(0,0,0,.65)}
+.modal-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:16px}
+.modal-head h3{font-size:17px;font-weight:700}
+.form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.form-grid .full{grid-column:1 / -1}
+.modal-foot{display:flex;justify-content:flex-end;gap:10px;margin-top:18px;padding-top:14px;border-top:1px solid var(--border)}
+.commit-item{padding:10px 12px;border-radius:10px;background:rgba(10,3,17,.55);border:1px solid var(--border);margin-bottom:8px;font-size:12.5px}
+.commit-item strong{display:block;color:#fff;margin-bottom:3px}
+.commit-item span{color:var(--muted);font-size:11.5px}
+
+@media (max-width: 1180px){
+  .workspace{grid-template-columns:minmax(0,1fr)}
+  .preview-col{border-left:0;border-top:1px solid var(--border)}
+  .kpi-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media (max-width: 720px){
+  .kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .acc-meta{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .form-grid{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+
+<!-- PASSWORD GATE -->
+<section id="lock-screen" aria-label="Acceso al panel">
+  <div class="lock-card">
+    <div class="lock-brand">
+      <div class="lock-logo"><img src="./favicon-64.png" alt="Nequi"></div>
+      <div>
+        <h1>Panel de Control</h1>
+        <p>Acceso restringido · Versión Computador</p>
+      </div>
+    </div>
+    <form id="login-form" autocomplete="off">
+      <div class="field-group">
+        <label for="panel-password">Contraseña del panel</label>
+        <input id="panel-password" type="password" inputmode="numeric" placeholder="Ingresa la contraseña" required autofocus>
+      </div>
+      <div class="field-group" id="lock-server-wrap" hidden>
+        <label for="lock-server-input">Servidor del panel (URL)</label>
+        <input id="lock-server-input" type="url" placeholder="https://nequi-ys45.onrender.com">
+      </div>
+      <div class="lock-error" id="lock-error" role="alert"></div>
+      <button type="submit" class="btn btn-primary btn-block" id="login-submit">Ingresar al panel</button>
+    </form>
+    <div class="lock-server-row">
+      <span>Servidor: <code id="lock-server-label"></code></span>
+      <button type="button" class="btn btn-ghost btn-sm" id="toggle-server-btn">Cambiar</button>
+    </div>
+  </div>
+</section>
+
+<!-- PANEL SHELL -->
+<div id="panel-shell" hidden>
+  <header class="topbar">
+    <div class="topbar-left">
+      <div class="brand-badge"><img src="./favicon-64.png" alt="Nequi"></div>
+      <div class="topbar-title">
+        <h1>Panel de Control en Tiempo Real</h1>
+        <p>
+          <span class="conn-pill" id="conn-pill"><span class="dot"></span><span id="conn-text">Conectando…</span></span>
+          <span id="server-url-badge"></span>
+        </p>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <button type="button" class="btn btn-ghost btn-sm" id="btn-sound" title="Activar o silenciar alertas">Sonido: ON</button>
+      <button type="button" class="btn btn-ghost btn-sm" id="btn-updates">Actualizaciones</button>
+      <button type="button" class="btn btn-ghost btn-sm" id="btn-toggle-preview">Ocultar vista previa</button>
+      <button type="button" class="btn btn-ghost btn-sm" id="btn-refresh">Actualizar</button>
+      <button type="button" class="btn btn-ghost btn-sm" id="btn-logout">Salir</button>
+    </div>
+  </header>
+
+  <div class="workspace" id="workspace">
+    <main class="main-col">
+      <!-- Pending Requests Alert Queue -->
+      <section id="pending-banner" hidden>
+        <div class="pending-head">
+          <strong><span class="pulse-dot"></span> Solicitudes de acceso pendientes (<span id="pending-count">0</span>)</strong>
+          <span style="font-size:12px;color:#ffd5ee">Al aceptar entra directo al inicio de sesión · Al denegar puede volver a solicitar</span>
+        </div>
+        <div class="pending-list" id="pending-list"></div>
+      </section>
+
+      <!-- KPIs -->
+      <section class="kpi-grid">
+        <div class="kpi"><span>Total cuentas</span><strong id="kpi-total">0</strong></div>
+        <div class="kpi green"><span>En línea ahora</span><strong id="kpi-online">0</strong></div>
+        <div class="kpi amber"><span>Solicitudes</span><strong id="kpi-pending">0</strong></div>
+        <div class="kpi"><span>Aprobadas / Susp.</span><strong id="kpi-status">0 / 0</strong></div>
+        <div class="kpi accent"><span>Saldo acumulado</span><strong id="kpi-balance">$ 0</strong></div>
+      </section>
+
+      <!-- Accounts Management -->
+      <section class="section-card">
+        <div class="section-head">
+          <h2>Cuentas en tiempo real</h2>
+          <div class="controls-row">
+            <input type="search" id="search-input" class="search-input" placeholder="Buscar por nombre, celular, correo o ID…">
+            <div class="filter-pills" id="filter-pills">
+              <button type="button" class="pill active" data-filter="all">Todas</button>
+              <button type="button" class="pill" data-filter="pending">Pendientes</button>
+              <button type="button" class="pill" data-filter="online">En línea</button>
+              <button type="button" class="pill" data-filter="approved">Aprobadas</button>
+              <button type="button" class="pill" data-filter="suspended">Suspendidas</button>
+              <button type="button" class="pill" data-filter="denied">Denegadas</button>
+            </div>
+          </div>
+        </div>
+        <div class="accounts-list" id="accounts-list">
+          <div class="empty-state">Esperando que ingrese la primera persona…</div>
+        </div>
+      </section>
+
+      <!-- Real-Time Entry & Activity Feed -->
+      <section class="section-card">
+        <div class="section-head">
+          <h2>Inicio y actividad de cada persona (en vivo)</h2>
+          <span style="font-size:12px;color:var(--muted)" id="activity-count">0 eventos</span>
+        </div>
+        <div class="activity-list" id="activity-list">
+          <div class="empty-state">Aún no hay actividad registrada.</div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Live App Preview Sidebar -->
+    <aside class="preview-col" id="preview-col">
+      <div class="preview-head">
+        <div>
+          <h2>Vista previa de la app</h2>
+          <p id="preview-pid-label">Simulador en vivo</p>
+        </div>
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-open-external">Abrir aparte</button>
+      </div>
+      <div class="preview-toolbar">
+        <button type="button" class="btn btn-primary btn-sm" id="btn-new-preview">Simular nueva persona</button>
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-reload-preview">Recargar</button>
+      </div>
+      <div class="phone-bezel">
+        <div class="phone-notch"></div>
+        <div class="phone-screen">
+          <iframe id="preview-frame" title="Vista previa en vivo de la aplicación móvil" allow="autoplay; clipboard-write"></iframe>
+        </div>
+      </div>
+      <p class="preview-hint">Pulsa <strong>Solicitar</strong> dentro de la vista previa para recibir al instante la notificación de Aceptar o Denegar arriba a la derecha.</p>
+    </aside>
+  </div>
+</div>
+
+<!-- Instant Floating Notification Toasts -->
+<div id="toast-stack" aria-live="assertive"></div>
+
+<!-- Edit Account Modal -->
+<div class="modal-backdrop" id="edit-modal" hidden>
+  <div class="modal-card">
+    <div class="modal-head">
+      <h3>Editar cuenta en tiempo real</h3>
+      <button type="button" class="btn btn-ghost btn-sm" id="edit-close">Cerrar</button>
+    </div>
+    <form id="edit-form">
+      <input type="hidden" id="edit-id">
+      <div class="form-grid">
+        <div class="field-group full">
+          <label for="edit-name">Nombre completo</label>
+          <input id="edit-name" type="text" required>
+        </div>
+        <div class="field-group">
+          <label for="edit-nick">Apodo / cómo le dicen</label>
+          <input id="edit-nick" type="text">
+        </div>
+        <div class="field-group">
+          <label for="edit-balance">Saldo (COP)</label>
+          <input id="edit-balance" type="number" step="0.01" min="0" required>
+        </div>
+        <div class="field-group">
+          <label for="edit-phone">Número de celular</label>
+          <input id="edit-phone" type="text" maxlength="10">
+        </div>
+        <div class="field-group">
+          <label for="edit-email">Correo electrónico</label>
+          <input id="edit-email" type="email">
+        </div>
+        <div class="field-group">
+          <label for="edit-docType">Tipo de documento</label>
+          <select id="edit-docType">
+            <option value="CC">C.C. (Cédula)</option>
+            <option value="TI">T.I. (Tarjeta de identidad)</option>
+            <option value="CE">C.E. (Extranjería)</option>
+            <option value="PA">Pasaporte</option>
+          </select>
+        </div>
+        <div class="field-group">
+          <label for="edit-doc">Número de documento</label>
+          <input id="edit-doc" type="text" maxlength="12">
+        </div>
+        <div class="field-group">
+          <label for="edit-acct">Tipo de cuenta</label>
+          <select id="edit-acct">
+            <option value="bajo">Depósito de bajo monto</option>
+            <option value="ahorros">Cuenta de ahorros</option>
+          </select>
+        </div>
+        <div class="field-group">
+          <label for="edit-status">Estado de acceso</label>
+          <select id="edit-status">
+            <option value="approved">Aprobada</option>
+            <option value="pending">Pendiente</option>
+            <option value="denied">Denegada</option>
+            <option value="suspended">Suspendida</option>
+            <option value="idle">Visitante</option>
+          </select>
+        </div>
+        <div class="field-group full">
+          <label for="edit-pin">Clave registrada (4 dígitos)</label>
+          <input id="edit-pin" type="text" maxlength="4">
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-ghost" id="edit-cancel">Cancelar</button>
+        <button type="submit" class="btn btn-primary">Guardar y sincronizar al teléfono</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Updates & Releases Modal -->
+<div class="modal-backdrop" id="updates-modal" hidden>
+  <div class="modal-card">
+    <div class="modal-head">
+      <h3>Actualizaciones y Releases</h3>
+      <button type="button" class="btn btn-ghost btn-sm" id="updates-close">Cerrar</button>
+    </div>
+    <p style="font-size:13px;color:var(--muted);margin-bottom:14px;line-height:1.45">
+      Consulta los commits más recientes de la rama <strong>version-ryan-castro</strong> y descarga la última versión compilada desde GitHub Releases (solo teléfono APK o versión computador).
+    </p>
+    <div id="updates-summary" style="padding:12px;border-radius:12px;background:rgba(10,3,17,.55);border:1px solid var(--border);margin-bottom:14px;font-size:13px">
+      Consultando GitHub…
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px" id="updates-downloads"></div>
+    <div id="updates-commits-list"></div>
+    <div class="modal-foot">
+      <button type="button" class="btn btn-ghost" id="updates-refresh">Buscar de nuevo</button>
+      <button type="button" class="btn btn-primary" id="updates-done">Listo</button>
+    </div>
+  </div>
+</div>
+
+<script src="./enlace-internet.js?v=1"></script>
+<script src="./panel.js?v=2"></script>
+</body>
+</html>
