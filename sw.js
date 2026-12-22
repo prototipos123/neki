@@ -17,7 +17,7 @@ self.addEventListener('push', event => {
   if (data && data.group) event.waitUntil(self.avisosSistema.receive(self.registration, data));
 });
 /* Service worker: guarda la app para abrirla sin conexión y sirve actualizaciones OTA descargadas desde commits. */
-var C='nequi-v34',OTA='nequi-ota-current',FILES=['./','./index.html','./laboratorio.html','./receipt-city.webp','./conexion-pruebas.js?v=20','./avisos-sistema.js?v=1','./notificaciones.js?v=6','./enlace-internet.js?v=1','./acceso-remoto.js?v=2','./actualizaciones.js?v=2','./version.json','./manifest.webmanifest','./icon-192.png','./icon-512.png','./icon-maskable-512.png','./apple-touch-icon.png'];
+var C='nequi-v35',OTA='nequi-ota-current',FILES=['./','./index.html','./laboratorio.html','./receipt-city.webp','./conexion-pruebas.js?v=20','./avisos-sistema.js?v=1','./notificaciones.js?v=6','./enlace-internet.js?v=3','./acceso-remoto.js?v=2','./actualizaciones.js?v=2','./version.json','./manifest.webmanifest','./icon-192.png','./icon-512.png','./icon-maskable-512.png','./apple-touch-icon.png'];
 self.addEventListener('install',function(e){e.waitUntil(caches.open(C).then(function(c){return c.addAll(FILES)}).then(function(){return self.skipWaiting()}))});
 self.addEventListener('activate',function(e){e.waitUntil(caches.keys().then(function(k){return Promise.all(k.filter(function(n){return n.startsWith('nequi-v')&&n!==C}).map(function(n){return caches.delete(n)}))}).then(function(){return self.clients.claim()}))});
 self.addEventListener('message',function(e){if(e.data&&e.data.type==='SKIP_WAITING')self.skipWaiting()});
