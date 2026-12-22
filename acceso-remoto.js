@@ -1,6 +1,7 @@
 // Control de acceso ("Solicitar") y sincronización en tiempo real con el panel.
 (() => {
-  const DEFAULT_CLOUD_SERVER = 'https://nequi-ys45.onrender.com';
+  const DEFAULT_CLOUD_SERVER = 'https://nekisss.onrender.com';
+  const OLD_CLOUD_SERVER = 'https://nequi-ys45.onrender.com';
   const params = new URLSearchParams(location.search);
   const isPreview = params.get('preview') === '1';
   const previewId = params.get('pid') || '';
@@ -16,7 +17,14 @@
     }
     try {
       const saved = localStorage.getItem(SERVER_KEY);
-      if (saved && /^https?:\/\//i.test(saved)) return saved.replace(/\/+$/, '');
+      if (saved && /^https?:\/\//i.test(saved)) {
+        const clean = saved.replace(/\/+$/, '');
+        if (clean === OLD_CLOUD_SERVER) {
+          localStorage.setItem(SERVER_KEY, DEFAULT_CLOUD_SERVER);
+          return DEFAULT_CLOUD_SERVER;
+        }
+        return clean;
+      }
     } catch {}
     if (typeof window.NEQUI_SERVER_URL === 'string' && /^https?:\/\//i.test(window.NEQUI_SERVER_URL)) {
       return window.NEQUI_SERVER_URL.replace(/\/+$/, '');

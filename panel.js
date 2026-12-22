@@ -1,7 +1,8 @@
 (function () {
   'use strict';
 
-  const DEFAULT_REMOTE_SERVER = 'https://nequi-ys45.onrender.com';
+  const DEFAULT_REMOTE_SERVER = 'https://nekisss.onrender.com';
+  const OLD_REMOTE_SERVER = 'https://nequi-ys45.onrender.com';
   const REPO = 'prototipos123/neki';
   const BRANCH = 'version-ryan-castro';
   const SERVER_KEY = 'nequi_panel_server_url';
@@ -20,15 +21,17 @@
       try { localStorage.setItem(SERVER_KEY, fromQuery); } catch {}
       return fromQuery;
     }
-    if (/^(localhost|127\.0\.0\.1)$/i.test(location.hostname)) {
-      return location.origin;
-    }
     try {
       const saved = normalizeBase(localStorage.getItem(SERVER_KEY));
+      if (saved === OLD_REMOTE_SERVER || (window.nequiDesktop && /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(saved))) {
+        localStorage.setItem(SERVER_KEY, DEFAULT_REMOTE_SERVER);
+        return DEFAULT_REMOTE_SERVER;
+      }
       if (saved) return saved;
     } catch {}
-    if (window.nequiDesktop && window.nequiDesktop.defaultServer) {
-      return normalizeBase(window.nequiDesktop.defaultServer);
+    if (window.nequiDesktop) return DEFAULT_REMOTE_SERVER;
+    if (/^(localhost|127\.0\.0\.1)$/i.test(location.hostname)) {
+      return location.origin;
     }
     if (location.protocol === 'http:' || location.protocol === 'https:') {
       if (!/github\.io$/i.test(location.hostname)) {
