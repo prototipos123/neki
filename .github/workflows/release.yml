@@ -1,0 +1,164 @@
+name: Build & Publish Releases (Teléfono APK + Panel Computador)
+
+on:
+  push:
+    branches:
+      - version-ryan-castro
+  pull_request:
+    branches:
+      - version-ryan-castro
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  test:
+    name: Verificar servidor y pruebas
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Instalar dependencias del servidor
+        working-directory: avisos
+        run: npm install --no-audit --no-fund
+      - name: Ejecutar pruebas automatizadas
+        working-directory: avisos
+        run: npm test
+
+  build-android-phone:
+    name: Compilar APK solo teléfono (Android)
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Generar versión desde el commit
+        shell: bash
+        run: |
+          SHORT_SHA="${GITHUB_SHA::7}"
+          APP_VER="1.0.${GITHUB_RUN_NUMBER}"
+          COMMIT_MSG="$(git log -1 --pretty=%s)"
+          node -e '
+            const fs = require("fs");
+            const data = {
+              version: process.argv[1],
+              commit: process.argv[2],
+              shortCommit: process.argv[3],
+              branch: "version-ryan-castro",
+              repo: process.env.GITHUB_REPOSITORY,
+              message: process.argv[4],
+              updatedAt: new Date().toISOString()
+            };
+            fs.writeFileSync("version.json", JSON.stringify(data, null, 2) + "\n");
+          ' "$APP_VER" "$GITHUB_SHA" "$SHORT_SHA" "$COMMIT_MSG"
+          echo "SHORT_SHA=$SHORT_SHA" >> "$GITHUB_ENV"
+          echo "APP_VER=$APP_VER" >> "$GITHUB_ENV"
+      - name: Instalar Capacitor y preparar proyecto Android (solo teléfono)
+        working-directory: mobile
+        run: |
+          npm install --no-audit --no-fund
+          npm run sync:web
+          npx cap add android
+          npx cap sync android
+          npm run patch:android
+      - name: Compilar APK instalable para teléfono
+        working-directory: mobile/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+      - name: Empaquetar APK con nombre de versión
+        run: |
+          mkdir -p release-artifacts
+          cp mobile/android/app/build/outputs/apk/debug/app-debug.apk "release-artifacts/Nequi-Telefono-v${APP_VER}-${SHORT_SHA}.apk"
+          cp version.json "release-artifacts/version.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-phone-apk
+          path: release-artifacts/*
+
+  build-desktop-pc:
+    name: Compilar versión computador (Panel + Vista Previa)
+    needs: test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Generar versión desde el commit
+        shell: pwsh
+        run: |
+          $shortSha = $env:GITHUB_SHA.Substring(0, 7)
+          $appVer = "1.0.$env:GITHUB_RUN_NUMBER"
+          $commitMsg = git log -1 --pretty=%s
+          node -e '
+            const fs = require("fs");
+            const data = {
+              version: process.argv[1],
+              commit: process.argv[2],
+              shortCommit: process.argv[3],
+              branch: "version-ryan-castro",
+              repo: process.env.GITHUB_REPOSITORY,
+              message: process.argv[4],
+              updatedAt: new Date().toISOString()
+            };
+            fs.writeFileSync("version.json", JSON.stringify(data, null, 2) + "\n");
+            const pkg = JSON.parse(fs.readFileSync("desktop/package.json", "utf8"));
+            pkg.version = process.argv[1];
+            fs.writeFileSync("desktop/package.json", JSON.stringify(pkg, null, 2) + "\n");
+          ' "$appVer" "$env:GITHUB_SHA" "$shortSha" "$commitMsg"
+      - name: Instalar dependencias y compilar app para Windows
+        working-directory: desktop
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: |
+          npm install --no-audit --no-fund
+          npm run build:win
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-pc-app
+          path: desktop/dist/*.exe
+
+  publish-release:
+    name: Publicar en GitHub Releases
+    needs: [build-android-phone, build-desktop-pc]
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist-all
+      - name: Publicar Release con APK de teléfono y app de computador
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          SHORT_SHA="${GITHUB_SHA::7}"
+          TAG="v1.0.${GITHUB_RUN_NUMBER}-${SHORT_SHA}"
+          COMMIT_MSG="$(git log -1 --pretty=%s)"
+          NOTES="Actualización automática generada desde commit \`${SHORT_SHA}\` en \`version-ryan-castro\`:
+
+          - **Cambio:** ${COMMIT_MSG}
+          - **Teléfono (solo Android):** descarga el archivo \`.apk\` o usa el botón **Notificaciones → Actualizaciones** dentro de la app.
+          - **Computador (Panel + Vista previa):** descarga el ejecutable \`.exe\` (instalador o portable) para abrir el panel protegido con contraseña y la vista previa en vivo."
+
+          shopt -s nullglob
+          FILES=(dist-all/android-phone-apk/*.apk dist-all/android-phone-apk/version.json dist-all/desktop-pc-app/*.exe)
+          gh release create "$TAG" "${FILES[@]}" \
+            --target "version-ryan-castro" \
+            --title "Nequi ${TAG} (Teléfono + Panel Computador)" \
+            --notes "$NOTES" \
+            --latest
