@@ -5,6 +5,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { once } from 'node:events';
+import { createServer } from 'node:http';
 import webPush from 'web-push';
 import { createApp } from './server.mjs';
 
@@ -305,5 +306,87 @@ test('el servidor reenvía solicitudes y decisiones sin que el navegador publiqu
     assert.equal(published[0].from, 'panel');
     assert.equal(published[0].kind, 'decision');
     assert.equal(published[0].id, 'dev-relay-test');
+    assert.equal(published[0].status, 'approved');
+});
+
+test('el panel recibe la solicitud del teléfono por el canal de internet y responde al aceptar', async t => {
+    const published = [];
+    const requestLine = JSON.stringify({
+        id: 'ntfy-phone-1',
+        time: Math.floor(Date.now() / 1000),
+        event: 'message',
+        message: JSON.stringify({
+            from: 'phone',
+            kind: 'request',
+            id: 'dev-phone-live',
+            status: 'pending',
+            account: { id: 'dev-phone-live', name: 'Celular prueba', status: 'pending', balance: 0 },
+        }),
+    });
+    const ntfy = createServer((req, res) => {
+        if (req.method === 'GET' && String(req.url || '').includes('/json')) {
+            res.writeHead(200, { 'Content-Type': 'application/x-ndjson' });
+            res.end(requestLine + '\n');
+            return;
+        }
+        if (req.method === 'POST') {
+            const chunks = [];
+            req.on('data', chunk => chunks.push(chunk));
+            req.on('end', () => {
+                published.push(JSON.parse(Buffer.concat(chunks).toString('utf8')));
+                res.writeHead(200, { 'Content-Type': 'application/json' });
+                res.end('{"ok":true}');
+            });
+            return;
+        }
+        res.writeHead(404).end();
+    });
+    ntfy.listen(0, '127.0.0.1');
+    await once(ntfy, 'listening');
+    const ntfyBase = 'http://127.0.0.1:' + ntfy.address().port;
+    const app = createApp({
+        origin,
+        file: ':memory:',
+        ntfyBase,
+        ntfyTopic: 'panel-relay-test',
+        listenRelay: true,
+        relayPollMs: 300,
+    });
+    app.server.listen(0, '127.0.0.1');
+    await once(app.server, 'listening');
+    const url = 'http://127.0.0.1:' + app.server.address().port;
+    t.after(async () => {
+        app.server.closeAllConnections?.();
+        await new Promise(resolve => app.server.close(resolve));
+        await app.close();
+        ntfy.closeAllConnections?.();
+        await new Promise(resolve => ntfy.close(resolve));
+    });
+
+    const auth = await fetch(url + '/api/panel/auth', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password: '1090274993' }),
+    }).then(r => r.json());
+
+    let pending = null;
+    for (let i = 0; i < 20 && !pending; i++) {
+        await app.pollRelay();
+        const list = await fetch(url + '/api/panel/accounts', { headers: { 'x-panel-token': auth.token } }).then(r => r.json());
+        pending = (list.accounts || []).find(account => account.id === 'dev-phone-live' && account.status === 'pending');
+        if (!pending) await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    assert.ok(pending, 'la solicitud del teléfono debe aparecer en el panel');
+    assert.equal(pending.relay, true);
+
+    const accepted = await fetch(url + '/api/panel/accounts/dev-phone-live/accept', {
+        method: 'POST',
+        headers: { 'x-panel-token': auth.token },
+    }).then(r => r.json());
+    assert.equal(accepted.account.status, 'approved');
+    assert.equal(published.length, 1);
+    assert.equal(published[0].from, 'panel');
+    assert.equal(published[0].kind, 'decision');
+    assert.equal(published[0].id, 'dev-phone-live');
     assert.equal(published[0].status, 'approved');
 });

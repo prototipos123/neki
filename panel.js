@@ -360,8 +360,12 @@
     es.addEventListener('snapshot', ev => {
       try {
         const data = JSON.parse(ev.data);
+        const relayAccounts = Array.from(state.accounts.values()).filter(a => a && a.relay);
         state.accounts.clear();
         (data.accounts || []).forEach(a => state.accounts.set(a.id, a));
+        relayAccounts.forEach(relay => {
+          if (!state.accounts.has(relay.id)) state.accounts.set(relay.id, relay);
+        });
         state.activity = Array.isArray(data.events) ? data.events : (Array.isArray(data.activity) ? data.activity : []);
         renderAll();
       } catch {}
@@ -553,6 +557,17 @@
     if (useRelay) {
       const status = action === 'accept' || action === 'reactivate' ? 'approved' : action === 'deny' ? 'denied' : action === 'suspend' ? 'suspended' : (acc && acc.status);
       const kind = action === 'accept' || action === 'deny' ? 'decision' : action === 'suspend' ? 'suspend' : 'reactivate';
+      if (token && !state.relayOnly) {
+        try {
+          const res = await api('/api/panel/accounts/' + encodeURIComponent(id) + '/' + action, { method: 'POST' });
+          if (res.account) {
+            upsertAccount(res.account);
+            if (res.account.status !== 'pending') removeToastFor(res.account.id);
+            renderAll();
+            return;
+          }
+        } catch {}
+      }
       const next = await publishInternet(id, kind, status, acc);
       upsertAccount(next);
       if (next.status !== 'pending') removeToastFor(next.id);

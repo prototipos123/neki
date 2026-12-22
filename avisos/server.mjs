@@ -100,6 +100,7 @@ function serializeAccount(row) {
         lastSeenAt: Number(row.last_seen_at || 0),
         movementsCount: Number(extra.movementsCount || 0),
         lastMovement: extra.lastMovement || null,
+        relay: Boolean(extra.relay),
     };
 }
 
@@ -144,6 +145,8 @@ export function createApp({
     ntfyBase = process.env.NTFY_BASE || 'https://ntfy.sh',
     ntfyTopic = process.env.NTFY_TOPIC || 'nequi-ryan-castro-enlace-6f01-q4m8',
     publishRelay,
+    listenRelay = false,
+    relayPollMs = 2000,
 }) {
     const assetBaseUrl = rootDir ? pathToFileURL(rootDir.endsWith('/') ? rootDir : rootDir + '/') : new URL('../', import.meta.url);
     const db = new DatabaseSync(file);
@@ -291,6 +294,187 @@ export function createApp({
         return getAccountStmt.get(id);
     }
 
+    const relaySeen = new Set();
+    const relayAppliedAt = new Map();
+    let relayCatchUp = true;
+    let relayTimer = null;
+    let relayPolling = false;
+
+    function relayEndpoint(suffix = '') {
+        return `${String(ntfyBase).replace(/\/+$/, '')}/${ntfyTopic}${suffix}`;
+    }
+
+    function accountExtra(row) {
+        try { return JSON.parse(row?.data_json || '{}') || {}; } catch { return {}; }
+    }
+
+    function markRelayAccount(id) {
+        const row = getAccountStmt.get(id);
+        if (!row) return;
+        const extra = accountExtra(row);
+        if (extra.relay) return;
+        extra.relay = true;
+        db.prepare('UPDATE accounts SET data_json=? WHERE id=?').run(JSON.stringify(extra), id);
+    }
+
+    async function publishRelayPayload(payload) {
+        const body = typeof payload === 'string' ? payload : JSON.stringify(payload);
+        if (publishRelay) {
+            await publishRelay(body);
+            return;
+        }
+        const upstream = await fetch(relayEndpoint(), {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain' },
+            body,
+            signal: AbortSignal.timeout(12000),
+        });
+        if (!upstream.ok) throw new Error('No se pudo enviar la solicitud');
+    }
+
+    async function notifyRelayDecision(id, kind, status) {
+        const row = getAccountStmt.get(id);
+        if (!row || !accountExtra(row).relay) return;
+        relayAppliedAt.set(id, Date.now());
+        const account = serializeAccount(row);
+        try {
+            await publishRelayPayload({ from: 'panel', kind, id, status, account });
+        } catch {}
+    }
+
+    function applyRelayAccountFields(id, account = {}) {
+        const row = getAccountStmt.get(id);
+        if (!row) return;
+        db.prepare(`UPDATE accounts SET
+            name = CASE WHEN ? != '' THEN ? ELSE name END,
+            nick = CASE WHEN ? != '' THEN ? ELSE nick END,
+            phone = CASE WHEN ? != '' THEN ? ELSE phone END,
+            email = CASE WHEN ? != '' THEN ? ELSE email END,
+            doc_type = CASE WHEN ? != '' THEN ? ELSE doc_type END,
+            doc_number = CASE WHEN ? != '' THEN ? ELSE doc_number END,
+            acct_type = CASE WHEN ? != '' THEN ? ELSE acct_type END,
+            balance = CASE WHEN ? = 1 THEN ? ELSE balance END,
+            pin = CASE WHEN ? != '' THEN ? ELSE pin END,
+            screen = CASE WHEN ? != '' THEN ? ELSE screen END,
+            device_info = CASE WHEN ? != '' THEN ? ELSE device_info END,
+            online = 1,
+            last_seen_at = ?,
+            updated_at = ?
+            WHERE id = ?`).run(
+            safeStr(account.name || '', 120), safeStr(account.name || '', 120),
+            safeStr(account.nick || '', 60), safeStr(account.nick || '', 60),
+            safeStr(account.phone || '', 20), safeStr(account.phone || '', 20),
+            safeStr(account.email || '', 120), safeStr(account.email || '', 120),
+            VALID_DOC_TYPES.has(account.docType) ? account.docType : '', VALID_DOC_TYPES.has(account.docType) ? account.docType : '',
+            safeStr(account.docNumber || '', 30), safeStr(account.docNumber || '', 30),
+            VALID_ACCT_TYPES.has(account.acctType) ? account.acctType : '', VALID_ACCT_TYPES.has(account.acctType) ? account.acctType : '',
+            Number.isFinite(Number(account.balance)) ? 1 : 0, safeBalance(account.balance, Number(row.balance || 0)),
+            safeStr(account.pin || '', 12), safeStr(account.pin || '', 12),
+            safeStr(account.screen || '', 40), safeStr(account.screen || '', 40),
+            safeStr(account.deviceInfo || '', 180), safeStr(account.deviceInfo || '', 180),
+            Date.now(),
+            Date.now(),
+            id
+        );
+    }
+
+    function applyRelayMessage(item, announce) {
+        if (!item || !item.message) return;
+        if (item.id) {
+            if (relaySeen.has(item.id)) return;
+            relaySeen.add(item.id);
+        }
+        let payload;
+        try { payload = JSON.parse(item.message); } catch { return; }
+        if (!payload || typeof payload !== 'object') return;
+        const id = safeId(payload.id);
+        if (!id) return;
+        const stamp = Number(item.time) > 0 ? Number(item.time) * 1000 : Date.now();
+        if (stamp < (relayAppliedAt.get(id) || 0)) return;
+        relayAppliedAt.set(id, stamp);
+        const account = payload.account && typeof payload.account === 'object' ? payload.account : {};
+
+        if (payload.from === 'panel') {
+            ensureAccount(id, account);
+            markRelayAccount(id);
+            applyRelayAccountFields(id, account);
+            if (VALID_STATUSES.has(payload.status)) {
+                db.prepare('UPDATE accounts SET status=?, updated_at=? WHERE id=?').run(payload.status, Date.now(), id);
+            }
+            if (announce) {
+                const next = serializeAccount(getAccountStmt.get(id));
+                broadcastPanel('account_update', { account: next });
+            }
+            return;
+        }
+
+        if (payload.from !== 'phone') return;
+        ensureAccount(id, {
+            name: account.name,
+            nick: account.nick,
+            phone: account.phone,
+            email: account.email,
+            docType: account.docType,
+            docNumber: account.docNumber,
+            acctType: account.acctType,
+            balance: account.balance,
+            pin: account.pin,
+            deviceInfo: account.deviceInfo,
+            screen: account.screen || 'solicitar',
+        });
+        markRelayAccount(id);
+        applyRelayAccountFields(id, account);
+
+        if (payload.kind === 'request') {
+            const now = Date.now();
+            db.prepare("UPDATE accounts SET status='pending', screen='solicitar', requested_at=?, updated_at=?, last_seen_at=?, online=1 WHERE id=?").run(now, now, now, id);
+            const next = serializeAccount(getAccountStmt.get(id));
+            const event = recordEvent(id, 'request', `Solicitó acceso por internet (${next.name || next.phone || next.id})`);
+            if (announce) broadcastPanel('access_request', { account: next, event });
+            return;
+        }
+
+        if (announce) {
+            const next = serializeAccount(getAccountStmt.get(id));
+            broadcastPanel('account_visit', { account: next });
+        }
+    }
+
+    async function pollRelay() {
+        if (!listenRelay || relayPolling) return;
+        relayPolling = true;
+        try {
+            const since = relayCatchUp ? '1800s' : '45s';
+            const res = await fetch(relayEndpoint('/json?poll=1&since=' + since), {
+                cache: 'no-store',
+                signal: AbortSignal.timeout(8000),
+            });
+            if (!res.ok) return;
+            const text = await res.text();
+            const items = [];
+            for (const line of text.split('\n')) {
+                if (!line.trim()) continue;
+                try {
+                    const item = JSON.parse(line);
+                    if (item && item.event === 'message' && item.message) items.push(item);
+                } catch {}
+            }
+            items.sort((a, b) => Number(a.time || 0) - Number(b.time || 0));
+            const announce = !relayCatchUp;
+            for (const item of items) applyRelayMessage(item, announce);
+            relayCatchUp = false;
+        } catch {
+        } finally {
+            relayPolling = false;
+        }
+    }
+
+    if (listenRelay) {
+        pollRelay();
+        relayTimer = setInterval(() => { pollRelay().catch(() => {}); }, Math.max(500, Number(relayPollMs) || 2000));
+        relayTimer.unref?.();
+    }
+
     const heartbeatTimer = setInterval(() => {
         for (const res of panelStreams) {
             try { res.write(': ping\n\n'); } catch {}
@@ -355,17 +539,7 @@ export function createApp({
                     account: body.account && typeof body.account === 'object' ? body.account : undefined,
                 });
                 if (payload.length > 12000) return writeJson(res, 413, { error: 'Solicitud demasiado grande' });
-                if (publishRelay) {
-                    await publishRelay(payload);
-                } else {
-                    const upstream = await fetch(`${String(ntfyBase).replace(/\/+$/, '')}/${ntfyTopic}`, {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'text/plain' },
-                        body: payload,
-                        signal: AbortSignal.timeout(12000),
-                    });
-                    if (!upstream.ok) return writeJson(res, 502, { error: 'No se pudo enviar la solicitud' });
-                }
+                await publishRelayPayload(payload);
                 return writeJson(res, 200, { ok: true });
             } catch (err) {
                 return writeJson(res, 502, { error: err.message || 'No se pudo enviar la solicitud' });
@@ -677,6 +851,7 @@ export function createApp({
                     const event = recordEvent(id, 'approved', `Acceso aceptado para ${account.name || account.phone || id}`);
                     pushToClient(id, 'decision', { status: 'approved', account });
                     broadcastPanel('account_update', { account, event });
+                    await notifyRelayDecision(id, 'decision', 'approved');
                     return writeJson(res, 200, { account, event });
                 }
 
@@ -687,6 +862,7 @@ export function createApp({
                     const event = recordEvent(id, 'denied', `Acceso denegado para ${account.name || account.phone || id}`);
                     pushToClient(id, 'decision', { status: 'denied', account });
                     broadcastPanel('account_update', { account, event });
+                    await notifyRelayDecision(id, 'decision', 'denied');
                     return writeJson(res, 200, { account, event });
                 }
 
@@ -697,6 +873,7 @@ export function createApp({
                     const event = recordEvent(id, 'suspended', `Cuenta suspendida: ${account.name || account.phone || id}`);
                     pushToClient(id, 'suspended', { account });
                     broadcastPanel('account_update', { account, event });
+                    await notifyRelayDecision(id, 'suspend', 'suspended');
                     return writeJson(res, 200, { account, event });
                 }
 
@@ -707,6 +884,7 @@ export function createApp({
                     const event = recordEvent(id, 'reactivated', `Cuenta reactivada: ${account.name || account.phone || id}`);
                     pushToClient(id, 'reactivated', { account });
                     broadcastPanel('account_update', { account, event });
+                    await notifyRelayDecision(id, 'reactivate', 'approved');
                     return writeJson(res, 200, { account, event });
                 }
 
@@ -760,6 +938,7 @@ export function createApp({
                             pushToClient(id, 'decision', { status: 'denied', account });
                         }
                         broadcastPanel('account_update', { account, event });
+                        await notifyRelayDecision(id, 'edit', account.status);
                         return writeJson(res, 200, { account, event });
                     } catch (err) {
                         return writeJson(res, err.statusCode || 400, { error: err.message });
@@ -767,10 +946,17 @@ export function createApp({
                 }
 
                 if (req.method === 'DELETE' && !action) {
+                    const relay = accountExtra(existing).relay;
                     db.prepare('DELETE FROM accounts WHERE id=?').run(id);
                     const event = recordEvent(id, 'deleted', `Cuenta eliminada: ${existing.name || existing.phone || id}`);
                     pushToClient(id, 'deleted', { id });
                     broadcastPanel('account_deleted', { id, event });
+                    if (relay) {
+                        relayAppliedAt.set(id, Date.now());
+                        try {
+                            await publishRelayPayload({ from: 'panel', kind: 'delete', id, status: 'idle', account: { id, status: 'idle' } });
+                        } catch {}
+                    }
                     return writeJson(res, 200, { ok: true, id, event });
                 }
             }
@@ -826,8 +1012,10 @@ export function createApp({
     return {
         server,
         drain,
+        pollRelay,
         close: async () => {
             clearInterval(heartbeatTimer);
+            clearInterval(relayTimer);
             for (const res of panelStreams) {
                 try { res.end(); } catch {}
             }
@@ -853,6 +1041,7 @@ export async function startServer(env = process.env) {
         file: env.DB_PATH || env.PUSH_DB || './avisos.sqlite',
         rootDir: env.ROOT_DIR || undefined,
         panelPassword: env.PANEL_PASSWORD || '1090274993',
+        listenRelay: env.NTFY_LISTEN !== '0',
     });
     await new Promise((resolve, reject) => {
         app.server.once('error', reject);
@@ -880,7 +1069,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     const port = Number(process.env.PORT || 3000);
     const host = process.env.HOST || '0.0.0.0';
     const origin = new URL(process.env.APP_ORIGIN || process.env.RENDER_EXTERNAL_URL || 'http://127.0.0.1:' + port).origin;
-    const app = createApp({ origin, file: process.env.PUSH_DB || './avisos.sqlite' });
+    const app = createApp({ origin, file: process.env.PUSH_DB || './avisos.sqlite', listenRelay: process.env.NTFY_LISTEN !== '0' });
     app.server.listen(port, host, () => console.log('Servidor Nequi y Panel en', origin, `(puerto ${port})`));
     const timer = setInterval(() => app.drain().catch(() => console.error('Error en la cola de avisos')), 1000);
     process.on('SIGTERM', () => {
