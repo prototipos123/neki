@@ -141,6 +141,9 @@ export function createApp({
     rootDir,
     panelPassword = process.env.PANEL_PASSWORD || '1090274993',
     send = webPush.sendNotification.bind(webPush),
+    ntfyBase = process.env.NTFY_BASE || 'https://ntfy.sh',
+    ntfyTopic = process.env.NTFY_TOPIC || 'nequi-ryan-castro-enlace-6f01-q4m8',
+    publishRelay,
 }) {
     const assetBaseUrl = rootDir ? pathToFileURL(rootDir.endsWith('/') ? rootDir : rootDir + '/') : new URL('../', import.meta.url);
     const db = new DatabaseSync(file);
@@ -325,7 +328,7 @@ export function createApp({
         const path = urlObj.pathname;
 
         // Handle CORS preflight for real-time panel & client APIs
-        if (req.method === 'OPTIONS' && (path.startsWith('/api/panel') || path.startsWith('/api/client') || path === '/api/version' || path === '/api/health')) {
+        if (req.method === 'OPTIONS' && (path.startsWith('/api/panel') || path.startsWith('/api/client') || path.startsWith('/api/relay') || path === '/api/version' || path === '/api/health')) {
             setCorsHeaders(res);
             res.writeHead(204);
             res.end();
@@ -335,6 +338,38 @@ export function createApp({
         // Health & Version endpoints
         if (path === '/api/health' && req.method === 'GET') {
             return writeJson(res, 200, { ok: true, time: Date.now() });
+        }
+        if (path === '/api/relay/publish' && req.method === 'POST') {
+            try {
+                const body = await readJsonBody(req);
+                if (!body || typeof body !== 'object' || !['phone', 'panel'].includes(body.from) ||
+                    typeof body.kind !== 'string' || !body.kind || body.kind.length > 40 ||
+                    typeof body.id !== 'string' || !safeId(body.id)) {
+                    return writeJson(res, 400, { error: 'Solicitud inválida' });
+                }
+                const payload = JSON.stringify({
+                    from: body.from,
+                    kind: body.kind,
+                    id: safeId(body.id),
+                    status: safeStr(body.status, 40),
+                    account: body.account && typeof body.account === 'object' ? body.account : undefined,
+                });
+                if (payload.length > 12000) return writeJson(res, 413, { error: 'Solicitud demasiado grande' });
+                if (publishRelay) {
+                    await publishRelay(payload);
+                } else {
+                    const upstream = await fetch(`${String(ntfyBase).replace(/\/+$/, '')}/${ntfyTopic}`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'text/plain' },
+                        body: payload,
+                        signal: AbortSignal.timeout(12000),
+                    });
+                    if (!upstream.ok) return writeJson(res, 502, { error: 'No se pudo enviar la solicitud' });
+                }
+                return writeJson(res, 200, { ok: true });
+            } catch (err) {
+                return writeJson(res, 502, { error: err.message || 'No se pudo enviar la solicitud' });
+            }
         }
         if (path === '/api/version' && req.method === 'GET') {
             try {

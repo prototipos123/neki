@@ -16,7 +16,7 @@
     }
   }
 
-  async function publish(payload) {
+  async function publishDirect(payload) {
     const res = await fetch(BASE + '/' + TOPIC, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain' },
@@ -26,6 +26,34 @@
     });
     if (!res.ok) throw new Error('No se pudo enviar por internet');
     return res.json().catch(() => ({}));
+  }
+
+  async function publishThroughServer(payload) {
+    const origin = (root.location && root.location.origin) || '';
+    if (!/^https?:$/i.test((root.location && root.location.protocol) || '')) {
+      throw new Error('Sin servidor local');
+    }
+    const res = await fetch(origin + '/api/relay/publish', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+      cache: 'no-store',
+      signal: AbortSignal.timeout(12000)
+    });
+    if (!res.ok) throw new Error('No se pudo enviar por internet');
+    return res.json().catch(() => ({}));
+  }
+
+  async function publish(payload) {
+    try {
+      return await publishDirect(payload);
+    } catch (directError) {
+      try {
+        return await publishThroughServer(payload);
+      } catch {
+        throw directError;
+      }
+    }
   }
 
   async function serverIsLive(url) {

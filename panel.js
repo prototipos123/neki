@@ -272,8 +272,12 @@
 
   async function loadSnapshot() {
     const data = await api('/api/panel/accounts');
+    const relayAccounts = Array.from(state.accounts.values()).filter(a => a && a.relay);
     state.accounts.clear();
     (data.accounts || []).forEach(a => state.accounts.set(a.id, a));
+    relayAccounts.forEach(relay => {
+      if (!state.accounts.has(relay.id)) state.accounts.set(relay.id, relay);
+    });
     state.activity = Array.isArray(data.events) ? data.events : (Array.isArray(data.activity) ? data.activity : []);
     renderAll();
   }
@@ -489,10 +493,31 @@
     renderAll();
   }
 
+  function humanError(err, fallback) {
+    const msg = err && err.message ? String(err.message) : '';
+    if (/failed to fetch|networkerror|load failed|err_failed/i.test(msg)) {
+      return fallback || 'No se pudo enviar la solicitud. Verifica la conexión e intenta de nuevo.';
+    }
+    return msg || fallback || 'No se pudo aplicar la acción';
+  }
+
   async function publishInternet(id, kind, status, account) {
-    if (!window.NequiInternet) throw new Error('Canal de internet no disponible');
     const next = Object.assign({}, account || state.accounts.get(id) || { id }, { id, status, relay: true, updatedAt: Date.now() });
-    await window.NequiInternet.publish({ from: 'panel', kind, id, status, account: next });
+    const payload = { from: 'panel', kind, id, status, account: next };
+    if (serverUrl && !state.relayOnly) {
+      try {
+        await api('/api/relay/publish', { method: 'POST', body: JSON.stringify(payload) });
+        return next;
+      } catch (err) {
+        if (!window.NequiInternet) throw new Error(humanError(err, 'No se pudo responder la solicitud.'));
+      }
+    }
+    if (!window.NequiInternet) throw new Error('Canal de internet no disponible');
+    try {
+      await window.NequiInternet.publish(payload);
+    } catch (err) {
+      throw new Error(humanError(err, 'No se pudo responder la solicitud.'));
+    }
     return next;
   }
 
@@ -827,7 +852,7 @@
       }
       btn.disabled = true;
       accountAction(id, act).catch(err => {
-        alert(err.message || 'No se pudo aplicar la acción');
+        alert(humanError(err, 'No se pudo aplicar la acción'));
       }).finally(() => {
         btn.disabled = false;
       });

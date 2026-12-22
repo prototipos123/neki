@@ -265,3 +265,45 @@ test('panel con contraseña 1090274993, flujo Solicitar/Aceptar/Denegar, edició
     panelAbort.abort();
     clientAbort.abort();
 });
+
+test('el servidor reenvía solicitudes y decisiones sin que el navegador publique en internet', async t => {
+    const published = [];
+    const app = createApp({
+        origin,
+        file: ':memory:',
+        publishRelay: async payload => { published.push(JSON.parse(payload)); },
+    });
+    app.server.listen(0, '127.0.0.1');
+    await once(app.server, 'listening');
+    const url = 'http://127.0.0.1:' + app.server.address().port;
+    t.after(async () => {
+        app.server.closeAllConnections?.();
+        await new Promise(resolve => app.server.close(resolve));
+        await app.close();
+    });
+
+    const bad = await fetch(url + '/api/relay/publish', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ from: 'phone', kind: 'request' }),
+    });
+    assert.equal(bad.status, 400);
+
+    const ok = await fetch(url + '/api/relay/publish', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            from: 'panel',
+            kind: 'decision',
+            id: 'dev-relay-test',
+            status: 'approved',
+            account: { id: 'dev-relay-test', status: 'approved' },
+        }),
+    });
+    assert.equal(ok.status, 200);
+    assert.equal(published.length, 1);
+    assert.equal(published[0].from, 'panel');
+    assert.equal(published[0].kind, 'decision');
+    assert.equal(published[0].id, 'dev-relay-test');
+    assert.equal(published[0].status, 'approved');
+});
