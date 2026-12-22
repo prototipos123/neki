@@ -1,0 +1,9 @@
+{
+  "version": "1.0.0",
+  "commit": "local",
+  "shortCommit": "local",
+  "branch": "version-ryan-castro",
+  "repo": "icaruswebservice-cyber/nequi",
+  "message": "Versión inicial con panel en tiempo real, acceso por solicitud y actualizaciones",
+  "updatedAt": "2026-12-15T06:00:00.000Z"
+}
