@@ -62,8 +62,7 @@ public class AvisosNativosPlugin extends Plugin {
         String body = call.getString("body", "Aviso");
         Integer rawId = call.getInt("id", 1);
         int id = rawId == null || rawId == 0 ? 1 : rawId;
-        Long at = call.getLong("at", 0L);
-        long when = at == null ? 0L : at;
+        long when = call.getData() != null ? call.getData().optLong("at", 0L) : 0L;
         Context context = getContext();
         asegurarCanal(context);
         if (when > System.currentTimeMillis() + 800) {

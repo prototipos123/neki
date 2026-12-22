@@ -347,6 +347,10 @@ showPermission();
 
 const system = window.avisosSistema;
 async function notifyDevice(title, body, tag) {
+    if (enElCelular()) {
+        await programarAvisoNativo(title, body, 0, tag || ('aviso-' + Date.now()));
+        return;
+    }
     if (permission() !== 'granted') return;
     try {
         const registration = await navigator.serviceWorker?.getRegistration();
@@ -354,6 +358,37 @@ async function notifyDevice(title, body, tag) {
     } catch {
         permissionStatus.textContent = 'No se pudo mostrar el aviso del sistema. Revisa los permisos del dispositivo.';
     }
+}
+
+async function asegurarAvisos() {
+    if (enElCelular()) {
+        const propio = avisosPropios();
+        if (propio) {
+            const perm = await propio.permiso();
+            if (perm?.display && perm.display !== 'granted') throw permisoDenegado();
+        } else {
+            const nativo = avisosNativos();
+            if (nativo) {
+                const perm = await nativo.requestPermissions();
+                if (perm?.display && perm.display !== 'granted') throw permisoDenegado();
+            }
+        }
+        write('nequi-avisos-on', true);
+        showPermission();
+        return true;
+    }
+    if (permission() === 'granted') return true;
+    if (permission() === 'denied' || permission() === 'unsupported') throw permisoDenegado();
+    const perm = await Notification.requestPermission();
+    showPermission();
+    if (perm !== 'granted') throw permisoDenegado();
+    write('nequi-avisos-on', true);
+    return true;
+}
+
+async function mostrarAvisoAhora(title, body, id) {
+    await asegurarAvisos();
+    await notifyDevice(title, body, id);
 }
 el('test-system').addEventListener('click', async () => {
     notifyDevice('Aviso de prueba', 'Los avisos del sistema están activos.', 'prueba-sistema-' + Date.now());
@@ -392,7 +427,9 @@ function deliver(source, title, body, tag, deliveredAt = Date.now()) {
     banner.hidden = false;
     clearTimeout(bannerTimer);
     bannerTimer = setTimeout(() => { banner.hidden = true; }, 5000);
-    notifyDevice(title, body, tag);
+    notifyDevice(title, body, tag).catch(error => {
+        permissionStatus.textContent = mensajeFallo(error);
+    });
 }
 showHistory(read(historyKey, []));
 
@@ -427,7 +464,7 @@ function loadDeriv() {
 }
 loadDeriv();
 el('deriv-form').addEventListener('input', preview);
-el('deriv-form').addEventListener('submit', event => {
+el('deriv-form').addEventListener('submit', async event => {
     event.preventDefault();
     const settings = derivFields();
     const status = el('deriv-status');
@@ -442,17 +479,21 @@ el('deriv-form').addEventListener('submit', event => {
     status.textContent = 'Cambios guardados.';
     if (!customDirty && !read(scheduleKey)) useDeriv();
     syncPush('deriv');
-    programarDerivPush().then(result => {
-        if (!settings.enabled) {
-            status.textContent = 'Avisos de Deriv apagados.';
-            return;
-        }
+    if (!settings.enabled) {
+        status.textContent = 'Avisos de Deriv apagados.';
+        programarDerivPush().catch(() => {});
+        return;
+    }
+    try {
+        const body = derivBody(settings, '$ 50.000,00');
+        await mostrarAvisoAhora(settings.title, body, 'deriv-guardado-' + Date.now());
+        const result = await programarDerivPush();
         status.textContent = result?.scheduled
-            ? 'Avisos de Deriv programados. Llegan como notificación aunque cierres la app.'
-            : 'Avisos de Deriv activos. Cuando se programe un retiro, la notificación llega aunque cierres la app.';
-    }).catch(error => {
+            ? 'Aviso de Deriv guardado y notificación mostrada. Los retiros programados también llegan aunque cierres la app.'
+            : 'Aviso de Deriv guardado y notificación mostrada.';
+    } catch (error) {
         status.textContent = mensajeFallo(error);
-    });
+    }
 });
 
 window.addEventListener('nequi:test-credit', event => {
@@ -549,7 +590,7 @@ function checkSchedule() {
     else deliverDue();
 }
 
-customForm.addEventListener('submit', event => {
+customForm.addEventListener('submit', async event => {
     event.preventDefault();
     const { title, name, text, amount, body, validAmount } = customFields();
     const at = Date.parse(customTime.value);
@@ -564,11 +605,17 @@ customForm.addEventListener('submit', event => {
     } else {
         loadSchedule();
         syncPush('custom');
-        enviarAvisoPush(title, body, at, 'falsa').then(sent => {
-            if (sent) customStatus.textContent = 'Programada para el ' + localTime.format(at) + '. Llega como notificación aunque cierres la app.';
-        }).catch(error => {
+        try {
+            await mostrarAvisoAhora(title, body, 'falsa-ahora-' + Date.now());
+            customStatus.textContent = 'Notificación mostrada y programada para el ' + localTime.format(at);
+            try {
+                await enviarAvisoPush(title, body, at, 'falsa');
+            } catch (error) {
+                if (enElCelular()) throw error;
+            }
+        } catch (error) {
             customStatus.textContent = mensajeFallo(error);
-        });
+        }
     }
 });
 function tryFields() {
