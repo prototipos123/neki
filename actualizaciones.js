@@ -1,7 +1,8 @@
 // Actualizaciones desde commits de GitHub (version-ryan-castro) y GitHub Releases.
 (() => {
-  const REPO = 'icaruswebservice-cyber/nequi';
+  const REPO = 'prototipos123/neki';
   const BRANCH = 'version-ryan-castro';
+  const AVISO_COMMIT = 'nequi-actualiza-neki-ryan';
   const OTA_CACHE = 'nequi-ota-current';
   const INSTALLED_KEY = 'nequi_installed_commit';
   const APP_FILES = [
@@ -16,6 +17,7 @@
     'manifest.webmanifest',
     'version.json',
     'receipt-city.webp',
+    'favicon-64.png',
     'icon-192.png',
     'icon-512.png',
     'icon-maskable-512.png',
@@ -85,13 +87,18 @@
       }
     } catch {}
     if (stored && stored.commit) {
-      localVersion = {
-        ...localVersion,
-        commit: stored.commit,
-        shortCommit: stored.commit.slice(0, 7),
-        message: stored.message || localVersion.message,
-        updatedAt: stored.updatedAt || localVersion.updatedAt,
-      };
+      const bundledAt = Date.parse(localVersion.updatedAt || '') || 0;
+      const storedAt = Date.parse(stored.updatedAt || '') || 0;
+      const bundledCommit = localVersion.commit && localVersion.commit !== 'local' ? localVersion.commit : '';
+      if (!bundledCommit || storedAt >= bundledAt) {
+        localVersion = {
+          ...localVersion,
+          commit: stored.commit,
+          shortCommit: stored.commit.slice(0, 7),
+          message: stored.message || localVersion.message,
+          updatedAt: stored.updatedAt || localVersion.updatedAt,
+        };
+      }
     }
     const curEl = $('upd-current');
     if (curEl) {
@@ -189,6 +196,20 @@
     if (checkBtn) checkBtn.disabled = true;
 
     try {
+      if (silent && latestCommit && latestCommit.sha && latestCommit.sha === (localVersion.commit || '')) {
+        const tip = await fetch(`https://api.github.com/repos/${REPO}/commits/${encodeURIComponent(BRANCH)}`, {
+          cache: 'no-store',
+          headers: { Accept: 'application/vnd.github+json' },
+          signal: AbortSignal.timeout(10000),
+        });
+        if (tip.ok) {
+          const item = await tip.json();
+          if (item && item.sha === latestCommit.sha) {
+            if (checkBtn) checkBtn.disabled = false;
+            return;
+          }
+        }
+      }
       const [commitsRes, releaseRes] = await Promise.allSettled([
         fetch(`https://api.github.com/repos/${REPO}/commits?sha=${encodeURIComponent(BRANCH)}&per_page=8`, {
           cache: 'no-store',
@@ -242,11 +263,9 @@
             : 'Volver a descargar versión completa (' + latestCommit.sha.slice(0, 7) + ')';
         }
         if (!silent) {
-          setStatus(hasNewApp
-            ? 'Hay una versión nueva de la aplicación. Pulsa Actualizar la aplicación: se instala encima, sin borrarla.'
-            : hasNewCommit
-              ? '¡Nueva actualización disponible desde el último commit!'
-              : 'Tu aplicación está actualizada con el último commit.');
+          setStatus(hasNewCommit || hasNewApp
+            ? 'Hay un commit nuevo. La aplicación se actualiza sola.'
+            : 'Tu aplicación está actualizada con el último commit.');
         }
       } else {
         if (latestEl) latestEl.textContent = 'No se pudo consultar GitHub';
@@ -271,7 +290,7 @@
       a.click();
       a.remove();
       setStatus('Se abrió la descarga de la nueva versión. Ábrela e instálala encima de esta app.');
-      return;
+      return true;
     }
     setStatus('Descargando la nueva versión de la aplicación…');
     setProgress(40, 'Descargando…');
@@ -279,6 +298,7 @@
       await plugin.instalar({ url });
       setProgress(100, 'Listo');
       setStatus('Se abrió el instalador. Pulsa Actualizar: la app se instala encima y no se borra. Si Android dice que la firma no coincide, desinstálala solo esta vez.');
+      return true;
     } catch (error) {
       const text = String(error?.message || error || '');
       if (/not implemented/i.test(text)) {
@@ -291,7 +311,7 @@
         a.click();
         a.remove();
         setStatus('Se abrió la descarga de la nueva versión. Ábrela e instálala encima de esta app.');
-        return;
+        return true;
       }
       setProgress(null);
       if (/permiso-instalar|unknown sources|REQUEST_INSTALL/i.test(text)) {
@@ -299,12 +319,13 @@
       } else {
         setStatus('No se pudo instalar la actualización. ' + (text || 'Revisa la conexión.'));
       }
+      return false;
     }
   }
 
-  async function downloadFullCommitUpdate() {
+  async function downloadFullCommitUpdate(automatico = false) {
     const asset = apkAsset();
-    if (esCelular() && asset && versionNewer(latestRelease?.tag_name, localVersion.version)) {
+    if (!automatico && esCelular() && asset && versionNewer(latestRelease?.tag_name, localVersion.version)) {
       await instalarAplicacion(asset.browser_download_url);
       return;
     }
@@ -325,11 +346,14 @@
         const pct = Math.round(((i + 0.5) / APP_FILES.length) * 90);
         setProgress(pct, `Descargando ${i + 1}/${APP_FILES.length}: ${file}`);
         let res = await fetch(baseRaw + file + '?_=' + Date.now(), { cache: 'no-store', signal: AbortSignal.timeout(15000) });
-        if (!res.ok) {
+        if (!res.ok && !automatico) {
           // Respaldo al mismo origen si el archivo aún no existe en el commit remoto
           res = await fetch('./' + file + '?_=' + Date.now(), { cache: 'no-store', signal: AbortSignal.timeout(10000) });
         }
-        if (!res.ok) continue;
+        if (!res.ok) {
+          if (automatico) throw new Error('Todavía no está publicado ' + file + '.');
+          continue;
+        }
         const blob = await res.blob();
         const ext = file.split('.').pop().toLowerCase();
         const type = MIME[ext] || blob.type || 'application/octet-stream';
@@ -382,7 +406,7 @@
       }
 
       setProgress(100, '¡Actualización descargada completamente!');
-      setStatus('Actualización ' + sha.slice(0, 7) + ' instalada. Recargando la aplicación…');
+      setStatus('Actualización ' + sha.slice(0, 7) + ' instalada sola. Recargando la aplicación…');
       updateBadge(false);
       setTimeout(() => location.reload(), 1200);
     } catch (err) {
@@ -442,7 +466,7 @@
 
     if (optBtn) optBtn.addEventListener('click', openUpdatesView);
     if (checkBtn) checkBtn.addEventListener('click', () => checkUpdates(false));
-    if (dlCommitBtn) dlCommitBtn.addEventListener('click', downloadFullCommitUpdate);
+    if (dlCommitBtn) dlCommitBtn.addEventListener('click', () => downloadFullCommitUpdate(false));
     if (dlApkBtn) dlApkBtn.addEventListener('click', downloadApkRelease);
     if (closeBtn) closeBtn.addEventListener('click', closeUpdatesView);
     if (bellBtn) bellBtn.addEventListener('click', () => {
@@ -451,8 +475,90 @@
     });
 
     loadLocalVersion();
-    setTimeout(() => checkUpdates(true), 2500);
-    setInterval(() => { if (!document.hidden) checkUpdates(true); }, 180000);
+    setTimeout(() => revisarYActualizar(), 1500);
+    setInterval(() => { if (!document.hidden) revisarYActualizar(); }, esCelular() ? 90000 : 180000);
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) revisarYActualizar();
+    });
+    escucharCommits();
+  }
+
+  let revisando = false;
+  let apkPedido = '';
+
+  async function revisarYActualizar() {
+    if (revisando || downloading) return;
+    revisando = true;
+    try {
+      await checkUpdates(true);
+      await actualizarSola();
+    } finally {
+      revisando = false;
+    }
+  }
+
+  function escucharCommits() {
+    if (!window.EventSource) return;
+    try {
+      const fuente = new EventSource('https://ntfy.sh/' + AVISO_COMMIT + '/sse');
+      fuente.onmessage = () => { revisarYActualizar(); };
+      fuente.onerror = () => {
+        if (fuente.readyState === EventSource.CLOSED) {
+          setTimeout(escucharCommits, 5000);
+        }
+      };
+    } catch {
+      setTimeout(escucharCommits, 5000);
+    }
+  }
+
+  async function cambioNativo(desde, hasta) {
+    if (!desde || desde === 'local' || !hasta || desde === hasta) return false;
+    try {
+      const res = await fetch(`https://api.github.com/repos/${REPO}/compare/${encodeURIComponent(desde)}...${encodeURIComponent(hasta)}`, {
+        cache: 'no-store',
+        headers: { Accept: 'application/vnd.github+json' },
+        signal: AbortSignal.timeout(12000),
+      });
+      if (!res.ok) return null;
+      const data = await res.json();
+      return (data.files || []).some(file => {
+        const name = file.filename || '';
+        return name.startsWith('mobile/native/')
+          || name.startsWith('mobile/scripts/patch-android')
+          || name === 'mobile/capacitor.config.json';
+      });
+    } catch {
+      return null;
+    }
+  }
+
+  function releaseDelCommit(sha) {
+    const tag = latestRelease && latestRelease.tag_name ? latestRelease.tag_name : '';
+    return Boolean(sha && tag.includes(sha.slice(0, 7)) && apkAsset());
+  }
+
+  async function actualizarSola() {
+    if (!esCelular() || downloading || !latestCommit || !latestCommit.sha) return;
+    const actual = localVersion.commit || '';
+    if (!actual || actual === 'local' || actual === latestCommit.sha) return;
+    const nativo = await cambioNativo(actual, latestCommit.sha);
+    if (nativo === null) return;
+    if (nativo) {
+      if (!releaseDelCommit(latestCommit.sha)) {
+        setStatus('Hay un commit nuevo. La aplicación se actualizará sola cuando termine de publicarse.');
+        return;
+      }
+      const tag = latestRelease.tag_name;
+      if (apkPedido === tag) return;
+      apkPedido = tag;
+      setStatus('Este commit cambia la aplicación. Se abre el instalador para actualizarla sola, sin borrarla.');
+      const abierto = await instalarAplicacion(apkAsset().browser_download_url);
+      if (!abierto) apkPedido = '';
+      return;
+    }
+    setStatus('Commit nuevo ' + latestCommit.sha.slice(0, 7) + '. Actualizando la aplicación sola…');
+    await downloadFullCommitUpdate(true);
   }
 
   if (document.readyState === 'loading') {

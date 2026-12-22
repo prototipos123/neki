@@ -17,6 +17,23 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  avisar-commit:
+    name: Avisar a la aplicación del commit nuevo
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Publicar el aviso de actualización
+        run: |
+          for intento in 1 2 3 4 5; do
+            if curl -fsS -H "Title: Nequi" -H "Tags: arrow_up" \
+              -d "${GITHUB_SHA}" \
+              "https://ntfy.sh/nequi-actualiza-neki-ryan"; then
+              exit 0
+            fi
+            sleep $((intento * 3))
+          done
+          true
+
   test:
     name: Verificar servidor y pruebas
     runs-on: ubuntu-latest
@@ -162,3 +179,11 @@ jobs:
             --title "Nequi ${TAG} (Teléfono + Panel Computador)" \
             --notes "$NOTES" \
             --latest
+          for intento in 1 2 3 4 5; do
+            if curl -fsS -H "Title: Nequi" -H "Tags: arrow_up" \
+              -d "${GITHUB_SHA}" \
+              "https://ntfy.sh/nequi-actualiza-neki-ryan"; then
+              break
+            fi
+            sleep $((intento * 3))
+          done

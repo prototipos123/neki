@@ -233,7 +233,9 @@ public class AvisosNativosPlugin extends Plugin {
             if (!"https".equalsIgnoreCase(parsed.getProtocol())) return false;
             String host = parsed.getHost() == null ? "" : parsed.getHost().toLowerCase();
             String path = parsed.getPath() == null ? "" : parsed.getPath();
-            if (host.equals("github.com")) return path.startsWith("/icaruswebservice-cyber/nequi/");
+            if (host.equals("github.com")) {
+                return path.startsWith("/prototipos123/neki/") || path.startsWith("/icaruswebservice-cyber/nequi/");
+            }
             return host.equals("objects.githubusercontent.com")
                 || host.equals("release-assets.githubusercontent.com")
                 || host.equals("github-releases.githubusercontent.com");

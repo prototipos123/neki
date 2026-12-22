@@ -2,7 +2,7 @@
   'use strict';
 
   const DEFAULT_REMOTE_SERVER = 'https://nequi-ys45.onrender.com';
-  const REPO = 'icaruswebservice-cyber/nequi';
+  const REPO = 'prototipos123/neki';
   const BRANCH = 'version-ryan-castro';
   const SERVER_KEY = 'nequi_panel_server_url';
   const TOKEN_KEY = 'nequi_panel_token';
