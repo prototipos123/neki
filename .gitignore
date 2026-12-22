@@ -1,0 +1,12 @@
+node_modules/
+avisos/node_modules/
+mobile/node_modules/
+mobile/www/
+mobile/android/
+desktop/node_modules/
+desktop/app-bundle/
+desktop/dist/
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+.DS_Store
