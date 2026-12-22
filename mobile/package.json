@@ -1,0 +1,19 @@
+{
+  "name": "nequi-mobile-app",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Aplicación móvil Nequi (solo teléfono Android) con acceso por solicitud y actualizaciones por commits",
+  "scripts": {
+    "sync:web": "node scripts/sync-web.mjs",
+    "patch:android": "node scripts/patch-android.mjs",
+    "prepare:android": "npm run sync:web && npx cap sync android && npm run patch:android"
+  },
+  "dependencies": {
+    "@capacitor/android": "^6.2.0",
+    "@capacitor/core": "^6.2.0",
+    "@capacitor/local-notifications": "^6.1.3"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^6.2.0"
+  }
+}
