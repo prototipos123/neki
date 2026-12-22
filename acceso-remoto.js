@@ -291,7 +291,7 @@
   function ensureRelay() {
     if (relayStarted || !window.NequiInternet) return;
     relayStarted = true;
-    window.NequiInternet.subscribe(onInternetMessage, 120);
+    window.NequiInternet.subscribe(onInternetMessage, 1800);
     setConnectionIndicator(true);
   }
 

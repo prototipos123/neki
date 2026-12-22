@@ -20,6 +20,9 @@
       try { localStorage.setItem(SERVER_KEY, fromQuery); } catch {}
       return fromQuery;
     }
+    if (/^(localhost|127\.0\.0\.1)$/i.test(location.hostname)) {
+      return location.origin;
+    }
     try {
       const saved = normalizeBase(localStorage.getItem(SERVER_KEY));
       if (saved) return saved;
@@ -469,13 +472,20 @@
     state.internetStop = window.NequiInternet.subscribe(onInternetMessage, 1800);
   }
 
-  function onInternetMessage(msg) {
+  const relaySeenAt = new Map();
+  const panelOpenedAt = Date.now();
+
+  function onInternetMessage(msg, item) {
     if (!msg || msg.from !== 'phone' || !msg.id || !msg.account) return;
+    const stamp = item && item.time ? item.time * 1000 : Date.now();
+    const previous = relaySeenAt.get(msg.id) || 0;
+    if (stamp < previous) return;
+    relaySeenAt.set(msg.id, stamp);
     const account = Object.assign({}, msg.account, {
       id: msg.id,
       relay: true,
       online: true,
-      updatedAt: Date.now()
+      updatedAt: stamp
     });
     if (msg.kind === 'request') account.status = 'pending';
     upsertAccount(account);
@@ -483,9 +493,9 @@
       accountId: account.id,
       eventType: msg.kind === 'request' ? 'request' : (msg.kind || 'visit'),
       detail: (account.name || account.id) + (msg.kind === 'request' ? ' pulsó Solicitar por internet' : ' se conectó por internet'),
-      createdAt: Date.now()
+      createdAt: stamp
     });
-    if (msg.kind === 'request') {
+    if (msg.kind === 'request' && stamp >= panelOpenedAt - 15000) {
       playAlertTone(true);
       showRequestToast(account);
       sendDesktopNotification('Nueva solicitud de acceso', (account.name || 'Celular') + ' solicita ingresar por internet.');

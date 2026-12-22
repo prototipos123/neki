@@ -40,8 +40,9 @@
       cache: 'no-store',
       signal: AbortSignal.timeout(12000)
     });
-    if (!res.ok) throw new Error('No se pudo enviar por internet');
-    return res.json().catch(() => ({}));
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data || data.ok !== true) throw new Error('No se pudo enviar por internet');
+    return data;
   }
 
   async function publish(payload) {
@@ -82,7 +83,7 @@
       if (!item || !item.payload) return;
       if (item.id && seen.has(item.id)) return;
       if (item.id) seen.add(item.id);
-      try { handler(item.payload); } catch {}
+      try { handler(item.payload, item); } catch {}
     }
 
     function start() {
@@ -99,10 +100,26 @@
       };
     }
 
+    async function pollOnce() {
+      if (closed) return;
+      try {
+        const res = await fetch(BASE + '/' + TOPIC + '/json?poll=1&since=' + since + 's', {
+          cache: 'no-store',
+          signal: AbortSignal.timeout(8000)
+        });
+        if (!res.ok) return;
+        const text = await res.text();
+        text.split('\n').forEach(line => deliver(parseLine(line)));
+      } catch {}
+    }
+
     start();
+    pollOnce();
+    const pollTimer = setInterval(pollOnce, 2500);
     return () => {
       closed = true;
       clearTimeout(retry);
+      clearInterval(pollTimer);
       try { if (es) es.close(); } catch {}
     };
   }
