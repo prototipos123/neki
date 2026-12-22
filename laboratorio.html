@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Laboratorio de simulación · Nequi</title>
+<style>html, body { margin: 0; height: 100%; } iframe { display: block; width: 100%; height: 100%; border: 0; }</style>
+</head>
+<body>
+<iframe id="lab-panel" title="Panel de simulación de Nequi" data-src="https://tradelab-bot-vcnw.onrender.com/integration-lab/panel?app=nequi" referrerpolicy="no-referrer"></iframe>
+<p id="storage-error" hidden role="status" style="position:fixed;bottom:0;margin:0;padding:12px;background:#fff;color:#172d43">El navegador impidió guardar los movimientos de prueba.</p>
+<script>
+const panel = document.getElementById('lab-panel');
+const panelUrl = new URL(panel.dataset.src);
+window.addEventListener('message', event => {
+  if (event.origin !== panelUrl.origin || event.source !== panel.contentWindow ||
+      event.data?.type !== 'lab-movements' || !Array.isArray(event.data.events)) return;
+  for (const movement of event.data.events) {
+    if (!movement || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(movement.id) ||
+        !Number.isFinite(Date.parse(movement.createdAt)) || !Number.isFinite(movement.amount) || movement.amount < 0 ||
+        !['COP', 'USD'].includes(movement.currency)) continue;
+    const { id, createdAt, amount, currency } = movement;
+    try {
+      localStorage.setItem('nequi_sim_mov:' + id, JSON.stringify({ id, createdAt, amount, currency }));
+    } catch {
+      document.getElementById('storage-error').hidden = false;
+      break;
+    }
+  }
+});
+panel.addEventListener('load', () => {
+  panel.contentWindow.postMessage({ type: 'lab-movements:subscribe' }, panelUrl.origin);
+});
+panel.src = panelUrl.href;
+</script>
+</body>
+</html>
