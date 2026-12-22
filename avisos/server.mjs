@@ -146,7 +146,7 @@ export function createApp({
     ntfyTopic = process.env.NTFY_TOPIC || 'nequi-ryan-castro-enlace-6f01-q4m8',
     publishRelay,
     listenRelay = false,
-    relayPollMs = 2000,
+    relayPollMs = 1000,
 }) {
     const assetBaseUrl = rootDir ? pathToFileURL(rootDir.endsWith('/') ? rootDir : rootDir + '/') : new URL('../', import.meta.url);
     const db = new DatabaseSync(file);
@@ -323,13 +323,22 @@ export function createApp({
             await publishRelay(body);
             return;
         }
-        const upstream = await fetch(relayEndpoint(), {
-            method: 'POST',
-            headers: { 'Content-Type': 'text/plain' },
-            body,
-            signal: AbortSignal.timeout(12000),
-        });
-        if (!upstream.ok) throw new Error('No se pudo enviar la solicitud');
+        let lastError = null;
+        for (let attempt = 0; attempt < 2; attempt++) {
+            try {
+                const upstream = await fetch(relayEndpoint(), {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'text/plain' },
+                    body,
+                    signal: AbortSignal.timeout(4000),
+                });
+                if (upstream.ok) return;
+                lastError = new Error('No se pudo enviar la solicitud');
+            } catch (err) {
+                lastError = err;
+            }
+        }
+        throw lastError || new Error('No se pudo enviar la solicitud');
     }
 
     async function notifyRelayDecision(id, kind, status) {
@@ -469,9 +478,59 @@ export function createApp({
         }
     }
 
+    function announcePendingRequests() {
+        for (const row of listAccountsStmt.all()) {
+            if (row.status !== 'pending') continue;
+            broadcastPanel('access_request', { account: serializeAccount(row) });
+        }
+    }
+
+    let relayClosed = false;
+    let relayAbort = null;
+
+    async function readRelayStream() {
+        while (!relayClosed) {
+            relayAbort = new AbortController();
+            try {
+                const res = await fetch(relayEndpoint('/sse?since=45s'), {
+                    signal: relayAbort.signal,
+                    headers: { Accept: 'text/event-stream' },
+                });
+                if (!res.ok || !res.body) throw new Error('stream');
+                const reader = res.body.getReader();
+                const decoder = new TextDecoder();
+                let buf = '';
+                while (!relayClosed) {
+                    const { value, done } = await reader.read();
+                    if (done) break;
+                    buf += decoder.decode(value, { stream: true });
+                    let cut;
+                    while ((cut = buf.indexOf('\n')) >= 0) {
+                        const line = buf.slice(0, cut).replace(/\r$/, '');
+                        buf = buf.slice(cut + 1);
+                        if (!line.startsWith('data:')) continue;
+                        try {
+                            const item = JSON.parse(line.slice(5).trim());
+                            if (item && item.event === 'message' && item.message) {
+                                applyRelayMessage(item, !relayCatchUp);
+                            }
+                        } catch {}
+                    }
+                }
+            } catch {
+                if (relayClosed) return;
+            }
+            if (!relayClosed) await new Promise(resolve => setTimeout(resolve, 700));
+        }
+    }
+
     if (listenRelay) {
-        pollRelay();
-        relayTimer = setInterval(() => { pollRelay().catch(() => {}); }, Math.max(500, Number(relayPollMs) || 2000));
+        pollRelay().catch(() => {}).finally(() => {
+            relayCatchUp = false;
+            announcePendingRequests();
+            readRelayStream();
+        });
+        relayTimer = setInterval(() => { pollRelay().catch(() => {}); }, Math.max(400, Number(relayPollMs) || 1000));
         relayTimer.unref?.();
     }
 
@@ -1014,6 +1073,8 @@ export function createApp({
         drain,
         pollRelay,
         close: async () => {
+            relayClosed = true;
+            try { relayAbort?.abort(); } catch {}
             clearInterval(heartbeatTimer);
             clearInterval(relayTimer);
             for (const res of panelStreams) {

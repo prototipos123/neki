@@ -45,15 +45,22 @@
     return data;
   }
 
+  function canUseLocalServer() {
+    const protocol = (root.location && root.location.protocol) || '';
+    const ua = (root.navigator && root.navigator.userAgent) || '';
+    if (!/^https?:$/i.test(protocol)) return false;
+    if (/capacitor|ionic/i.test(ua)) return false;
+    return true;
+  }
+
   async function publish(payload) {
+    const attempts = [publishDirect(payload)];
+    if (canUseLocalServer()) attempts.push(publishThroughServer(payload));
     try {
-      return await publishDirect(payload);
-    } catch (directError) {
-      try {
-        return await publishThroughServer(payload);
-      } catch {
-        throw directError;
-      }
+      return await Promise.any(attempts);
+    } catch (err) {
+      const reason = err && err.errors && err.errors[0];
+      throw reason || err;
     }
   }
 
@@ -115,7 +122,7 @@
 
     start();
     pollOnce();
-    const pollTimer = setInterval(pollOnce, 2500);
+    const pollTimer = setInterval(pollOnce, 700);
     return () => {
       closed = true;
       clearTimeout(retry);

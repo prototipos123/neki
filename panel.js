@@ -459,7 +459,7 @@
     if (state.pollTimer) clearInterval(state.pollTimer);
     state.pollTimer = setInterval(() => {
       if (token) loadSnapshot().catch(() => {});
-    }, 15000);
+    }, 2000);
   }
 
   function enterInternetPanel() {

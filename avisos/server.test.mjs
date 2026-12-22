@@ -390,3 +390,84 @@ test('el panel recibe la solicitud del teléfono por el canal de internet y resp
     assert.equal(published[0].id, 'dev-phone-live');
     assert.equal(published[0].status, 'approved');
 });
+
+test('una solicitud nueva llega al panel por el canal en vivo sin esperar el sondeo', async t => {
+    let sseRes = null;
+    const ntfy = createServer((req, res) => {
+        const url = String(req.url || '');
+        if (req.method === 'GET' && url.includes('/sse')) {
+            res.writeHead(200, {
+                'Content-Type': 'text/event-stream',
+                'Cache-Control': 'no-cache',
+                Connection: 'keep-alive',
+            });
+            res.write('event: open\ndata: {"event":"open"}\n\n');
+            sseRes = res;
+            return;
+        }
+        if (req.method === 'GET' && url.includes('/json')) {
+            res.writeHead(200, { 'Content-Type': 'application/x-ndjson' });
+            res.end('');
+            return;
+        }
+        res.writeHead(404).end();
+    });
+    ntfy.listen(0, '127.0.0.1');
+    await once(ntfy, 'listening');
+    const app = createApp({
+        origin,
+        file: ':memory:',
+        ntfyBase: 'http://127.0.0.1:' + ntfy.address().port,
+        ntfyTopic: 'panel-relay-live',
+        listenRelay: true,
+        relayPollMs: 15000,
+    });
+    app.server.listen(0, '127.0.0.1');
+    await once(app.server, 'listening');
+    const url = 'http://127.0.0.1:' + app.server.address().port;
+    t.after(async () => {
+        app.server.closeAllConnections?.();
+        await new Promise(resolve => app.server.close(resolve));
+        await app.close();
+        ntfy.closeAllConnections?.();
+        await new Promise(resolve => ntfy.close(resolve));
+    });
+
+    await fetch(url + '/api/panel/auth', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password: '1090274993' }),
+    }).then(r => r.json());
+
+    for (let i = 0; i < 30 && !sseRes; i++) await new Promise(resolve => setTimeout(resolve, 50));
+    assert.ok(sseRes, 'el panel debe abrir el canal en vivo');
+
+    const auth = await fetch(url + '/api/panel/auth', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password: '1090274993' }),
+    }).then(r => r.json());
+
+    const started = Date.now();
+    sseRes.write('data: ' + JSON.stringify({
+        id: 'ntfy-live-1',
+        time: Math.floor(Date.now() / 1000),
+        event: 'message',
+        message: JSON.stringify({
+            from: 'phone',
+            kind: 'request',
+            id: 'dev-phone-stream',
+            status: 'pending',
+            account: { id: 'dev-phone-stream', name: 'Celular en vivo', status: 'pending' },
+        }),
+    }) + '\n\n');
+
+    let pending = null;
+    while (!pending && Date.now() - started < 1500) {
+        const list = await fetch(url + '/api/panel/accounts', { headers: { 'x-panel-token': auth.token } }).then(r => r.json());
+        pending = (list.accounts || []).find(account => account.id === 'dev-phone-stream' && account.status === 'pending');
+        if (!pending) await new Promise(resolve => setTimeout(resolve, 40));
+    }
+    assert.ok(pending, 'la solicitud debe aparecer en el panel al instante');
+    assert.ok(Date.now() - started < 1500);
+});
