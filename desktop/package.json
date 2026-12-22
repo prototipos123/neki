@@ -1,0 +1,62 @@
+{
+  "name": "nequi-panel-computador",
+  "version": "1.0.0",
+  "private": true,
+  "author": "Nequi Ryan Castro",
+  "description": "Versión para computador: Panel de Control en tiempo real y Vista Previa en vivo de la aplicación",
+  "main": "main.cjs",
+  "scripts": {
+    "prepare:assets": "node scripts/prepare-assets.mjs",
+    "start": "npm run prepare:assets && electron .",
+    "build:win": "npm run prepare:assets && electron-builder --win nsis portable",
+    "build:linux": "npm run prepare:assets && electron-builder --linux AppImage"
+  },
+  "dependencies": {
+    "web-push": "^3.6.7"
+  },
+  "devDependencies": {
+    "electron": "^35.1.5",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.nequi.ryancastro.panel",
+    "productName": "Nequi Panel Computador",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.cjs",
+      "preload.cjs",
+      "app-bundle/**/*",
+      "build/icon.png",
+      "build/icon.ico",
+      "package.json"
+    ],
+    "icon": "build/icon.png",
+    "win": {
+      "icon": "build/icon.ico",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": ["x64"]
+        },
+        {
+          "target": "portable",
+          "arch": ["x64"]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "artifactName": "Nequi-Panel-Computador-${version}-Instalador.${ext}"
+    },
+    "portable": {
+      "artifactName": "Nequi-Panel-Computador-${version}-Portable.${ext}"
+    },
+    "linux": {
+      "target": ["AppImage"],
+      "artifactName": "Nequi-Panel-Computador-${version}.${ext}"
+    }
+  }
+}
