@@ -10,6 +10,7 @@ const wwwDir = path.join(mobileDir, 'www');
 // Solo archivos de la aplicación para teléfono (excluye explícitamente panel.html, panel.js y herramientas de computador)
 const PHONE_FILES = [
   'index.html',
+  'binance.html',
   'enlace-internet.js',
   'acceso-remoto.js',
   'actualizaciones.js',
