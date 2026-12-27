@@ -390,9 +390,28 @@ async function mostrarAvisoAhora(title, body, id) {
     await asegurarAvisos();
     await notifyDevice(title, body, id);
 }
-el('test-system').addEventListener('click', async () => {
-    notifyDevice('Aviso de prueba', 'Los avisos del sistema están activos.', 'prueba-sistema-' + Date.now());
+
+// Antes de una prueba, asegura el permiso y, en la web, la suscripción push (ntfy),
+// para que el aviso llegue de verdad aunque nunca se haya pulsado "Activar notificaciones".
+// En la web no interrumpe: aunque falte el permiso, el aviso se muestra dentro de la app.
+async function prepararPrueba() {
+    if (enElCelular()) {
+        await asegurarAvisos();
+        return;
+    }
     try {
+        if (permission() === 'default') await Notification.requestPermission();
+        showPermission();
+    } catch { /* sin permiso igual se muestra el aviso en la app */ }
+    if (permission() === 'granted' && !avisosActivos() && 'PushManager' in window && navigator.serviceWorker) {
+        try { await suscribirAvisos(); } catch { /* el aviso local igual se muestra */ }
+    }
+}
+
+el('test-system').addEventListener('click', async () => {
+    try {
+        await prepararPrueba();
+        await notifyDevice('Aviso de prueba', 'Los avisos del sistema están activos.', 'prueba-sistema-' + Date.now());
         const sent = await enviarAvisoPush('Aviso de prueba', 'Los avisos del sistema están activos.', Date.now(), 'prueba');
         if (sent) permissionStatus.textContent = 'Aviso de prueba enviado. Debe llegar como notificación.';
     } catch (error) {
@@ -654,11 +673,19 @@ tryForm.addEventListener('submit', async event => {
     const send = el('try-send');
     send.disabled = true;
     try {
+        await prepararPrueba();
         const at = seconds === 0 ? Date.now() : Date.now() + seconds * 1000 + 1500;
-        await enviarAvisoPush(title, body, at, 'prueba-barra');
+        try {
+            await enviarAvisoPush(title, body, at, 'prueba-barra');
+        } catch (error) {
+            if (enElCelular()) throw error; // en el celular el permiso es obligatorio
+            // En la web seguimos: el aviso se muestra dentro de la app aunque falle el push.
+        }
         if (seconds === 0) {
             deliver('Prueba', title, body, 'prueba-barra');
-            tryStatus.textContent = 'Enviada. Mírala en la barra de notificaciones del celular.';
+            tryStatus.textContent = (enElCelular() || permission() === 'granted')
+                ? 'Enviada. Mírala en la barra de notificaciones del celular.'
+                : 'Aviso mostrado en la app. Activa las notificaciones del sistema para que llegue a la barra.';
         } else {
             tryStatus.textContent = 'Programada para dentro de ' + seconds + (seconds === 1 ? ' segundo.' : ' segundos.') + ' Puedes cerrar la app: llega en la barra de notificaciones.';
             const plugin = avisosNativos();
