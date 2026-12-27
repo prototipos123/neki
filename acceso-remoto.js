@@ -9,6 +9,22 @@
   const SERVER_KEY = 'nequi_panel_server_url';
   const DEVICE_KEY = 'nequi_device_id';
   const LAST_SERVER_SYNC_KEY = 'nequi_last_server_sync_at';
+  const GATE_KEY = 'nequi_gate_approved';
+
+  // Login persistente: una vez aprobado el acceso, se recuerda en este dispositivo
+  // para no volver a pedir "Solicitar" en cada apertura. Solo una acción explícita
+  // del panel (denegar, suspender o eliminar) vuelve a mostrar la solicitud.
+  function readApproved() {
+    if (isPreview) return false;
+    try { return localStorage.getItem(GATE_KEY) === '1'; } catch { return false; }
+  }
+  function writeApproved(on) {
+    if (isPreview) return;
+    try {
+      if (on) localStorage.setItem(GATE_KEY, '1');
+      else localStorage.removeItem(GATE_KEY);
+    } catch {}
+  }
 
   function resolveServerUrl() {
     const fromQuery = params.get('server');
@@ -107,7 +123,8 @@
   let relayMode = false;
   let relayStarted = false;
 
-  window.__nequiGateApproved = false;
+  if (readApproved()) currentStatus = 'approved';
+  window.__nequiGateApproved = currentStatus === 'approved';
   window.__nequiServerUrl = () => serverUrl;
   window.__nequiDeviceId = deviceId;
 
@@ -180,8 +197,14 @@
 
   function handleStatusChange(nextStatus, account, customMessage) {
     const prevStatus = currentStatus;
-    currentStatus = nextStatus || 'idle';
+    let status = nextStatus || 'idle';
+    // Si ya se inició sesión antes, un estado "idle" (p. ej. el servidor aún no
+    // tiene el registro al reabrir) no vuelve a pedir la solicitud: se mantiene aprobado.
+    if (status === 'idle' && readApproved()) status = 'approved';
+    currentStatus = status;
     window.__nequiGateApproved = currentStatus === 'approved';
+    if (currentStatus === 'approved') writeApproved(true);
+    else if (currentStatus === 'denied' || currentStatus === 'suspended') writeApproved(false);
 
     if (account) {
       applyServerAccountData(account);
@@ -285,6 +308,7 @@
     }
     if (msg.kind === 'delete') {
       try { localStorage.removeItem(LAST_SERVER_SYNC_KEY); } catch {}
+      writeApproved(false);
       handleStatusChange('idle', null, 'Tu cuenta fue eliminada desde el panel. Pulsa Solicitar para ingresar.');
       return;
     }
@@ -461,6 +485,7 @@
       });
       es.addEventListener('deleted', () => {
         try { localStorage.removeItem(LAST_SERVER_SYNC_KEY); } catch {}
+        writeApproved(false);
         handleStatusChange('idle', null, 'Tu cuenta fue eliminada desde el panel. Pulsa Solicitar para ingresar.');
       });
       es.onerror = () => {
@@ -480,6 +505,12 @@
       const data = await api('/api/client/state?id=' + encodeURIComponent(deviceId));
       setConnectionIndicator(true);
       if (!data.exists) {
+        // Con login recordado no se cierra la sesión por falta de registro en el servidor;
+        // solo una eliminación explícita del panel (evento "deleted") la revierte.
+        if (readApproved()) {
+          if (currentStatus !== 'approved') handleStatusChange('approved', null);
+          return;
+        }
         if (currentStatus === 'approved' || currentStatus === 'suspended' || currentStatus === 'pending') {
           handleStatusChange('idle', null, 'Tu cuenta fue reiniciada desde el panel.');
         }
