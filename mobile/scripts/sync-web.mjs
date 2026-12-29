@@ -39,5 +39,14 @@ for (const rel of PHONE_FILES) {
     copied++;
   }
 }
+const demoDir = path.join(rootDir, 'demo');
+if (fs.existsSync(demoDir)) {
+  fs.mkdirSync(path.join(wwwDir, 'demo'), { recursive: true });
+  for (const name of fs.readdirSync(demoDir)) {
+    if (name.endsWith('.test.mjs')) continue;
+    fs.copyFileSync(path.join(demoDir, name), path.join(wwwDir, 'demo', name));
+    copied++;
+  }
+}
 
 console.log(`[mobile/sync-web] ${copied} archivos de teléfono copiados a ${wwwDir} (sin panel de computador).`);
