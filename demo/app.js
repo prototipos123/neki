@@ -1199,6 +1199,7 @@
     screen.querySelectorAll("[data-keep]").forEach((n) => { if (keep[n.dataset.keep]) n.scrollLeft = keep[n.dataset.keep]; });
     screen.querySelectorAll("[data-ind]").forEach((n) => placeInd(n, same));
     screen.querySelectorAll("[data-seg]").forEach((n) => placeSeg(n, same || (n.dataset.seg === "mode" && ui.navKind === "tab")));
+    view.scrollLeft = 0;
     view.scrollTop = same ? top : ui.restore ? (ui.scrolls[ui.route] || 0) : 0;
     if (!same) {
       leave(old, top, ui.navDir, ui.navKind);
