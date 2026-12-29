@@ -272,7 +272,7 @@
   }
   function slider(id, min, max, val, marks, label) {
     const f = ((val - min) / (max - min)) * 100;
-    return `<div class="slider" style="--f:${f}%"><div class="sl-track"><i></i>${marks.map((m) => `<s style="left:${((m - min) / (max - min)) * 100}%" class="${m <= val ? "on" : ""}" data-m="${m}"></s>`).join("")}<input id="${id}" type="range" min="${min}" max="${max}" value="${val}" aria-label="${label}"></div><div class="sl-marks">${marks.map((m) => `<button type="button" data-mark="${m}" data-for="${id}" class="${m === Number(val) ? "on" : ""}">${m}${id === "lev" ? "x" : "%"}</button>`).join("")}</div></div>`;
+    return `<div class="slider" style="--f:${f}%"><div class="sl-track"><i></i>${marks.map((m) => `<s style="left:${((m - min) / (max - min)) * 100}%" class="${m <= val ? "on" : ""}" data-m="${m}"></s>`).join("")}<input id="${id}" type="range" min="${min}" max="${max}" value="${val}" aria-label="${label}"></div><div class="sl-marks">${marks.map((m) => `<button type="button" data-mark="${m}" data-for="${id}" style="left:${((m - min) / (max - min)) * 100}%" class="${m === Number(val) ? "on" : ""}">${m}${id === "lev" ? "x" : "%"}</button>`).join("")}</div></div>`;
   }
   function paintSlider(input) {
     const box = input.closest(".slider");
@@ -456,6 +456,7 @@
   function eqValue() {
     if (hidden()) return '<div class="eq-v num">••••</div>';
     if (M.status() === "loading") return '<div class="eq-v"><i class="skel" style="width:150px;height:26px"></i></div>';
+    if (M.status() === "error") return '<div class="eq-v num">—</div>';
     const v = money(equityUsd());
     return `<div class="eq-v num ${v.length > 13 ? "long" : ""}" data-eq>${v}</div>`;
   }
@@ -660,7 +661,7 @@
     const fut = S.get().futures.reduce((s, p) => s + Number(p.margin || 0) + futPnl(p), 0);
     if (fut > 0) parts.push(["fut", fut]);
     const total = parts.reduce((s, p) => s + p[1], 0) || 1;
-    return `<div class="alloc"><div class="alloc-b">${parts.map(([k, v]) => `<i class="a-${k}" style="flex:${Math.max(v / total, 0.01)}"></i>`).join("")}</div><div class="alloc-l">${parts.map(([k, v]) => `<span><i class="a-${k}"></i>${ACCT[k] || "Futuros"} <b class="num">${mask(v / total < 0.01 && v > 0 ? "&lt;1%" : fmt(v / total * 100, 0) + "%")}</b></span>`).join("")}</div></div>`;
+    return `<div class="alloc"><div class="alloc-b">${parts.map(([k, v]) => `<i class="a-${k}" style="flex:${Math.max(v / total, 0.01)}"></i>`).join("")}</div><div class="alloc-l">${parts.map(([k, v]) => `<span><i class="a-${k}"></i>${ACCT[k] || "Futuros"} <b class="num">${hidden() ? "••" : (v / total < 0.01 && v > 0 ? "&lt;1%" : fmt(v / total * 100, 0) + "%")}</b></span>`).join("")}</div></div>`;
   }
   function assets() {
     const sortL = SORTS.find((s) => s[0] === ui.assetSort)[1];
@@ -808,7 +809,7 @@
   }
   function p2p() {
     return simple("P2P informativo", note("Ofertas de ejemplo, sin contraparte real.") +
-      [["Ejemplo A", "USDT", "4,180", "COP"], ["Ejemplo B", "USDT", "4,210", "COP"], ["Ejemplo C", "BTC", "", "USDT"]].map((o) => {
+      [["Ejemplo A", "USDT", fmt(4180, 0), "COP"], ["Ejemplo B", "USDT", fmt(4210, 0), "COP"], ["Ejemplo C", "BTC", "", "USDT"]].map((o) => {
         const btc = withTick(M.asset("BTC"));
         return `<div class="offer"><div class="offer-h"><span class="ava sm">${o[0].slice(-1)}</span><b>${o[0]}</b><span class="grow"></span>${tag(I.coin(o[1], "xs") + o[1])}</div><div class="offer-b"><div class="grow"><div class="offer-p">${o[2] ? `<b class="num">${o[2]}</b>` : livePrice(btc)} <small>${o[3]}</small></div><small>${o[2] ? "Precio de ejemplo" : "Referencia pública"}</small></div>${btn("Ver flujo", 'data-act="p2p"', { cls: "ghost sm", ic: "info" })}</div></div>`;
       }).join(""));
@@ -864,7 +865,7 @@
     const asks = [["¿Cuál es el precio de BTC?", "Precio BTC", "coin"], ["Explica las velas", "Velas", "futures"], ["¿Qué es la liquidación?", "Liquidación", "alert"], ["¿Cómo se calcula la comisión?", "Comisión", "pct"]];
     return header("Asistente Novax", true, ibtn("edit", 'data-act="new-chat"', "Nuevo chat")) +
       `<div class="chat">${chats.length ? chips("chats", "data-chat", chats.map((c) => [c.id, ic("chat") + esc(c.title)]), chat && chat.id) : ""}
-      <div id="msgs">${msgs.length ? msgs.map((m) => `<div class="msg ${m.role === "user" ? "me" : "bot"}">${m.role === "user" ? "" : `<span class="bot-a">${I.orb}</span>`}<p>${esc(m.text)}</p></div>`).join("") : `<div class="hello"><span class="hello-o">${I.orb}</span><h3>¿Qué quieres aprender?</h3><p>Precios públicos, gráficas y conceptos.</p><div class="asks">${asks.map((x) => `<button type="button" data-ask="${x[0]}">${ic(x[2])}${x[1]}</button>`).join("")}</div></div>`}</div>
+      <div id="msgs">${msgs.length ? msgs.map((m) => `<div class="msg ${m.role === "user" ? "me" : "bot"}">${m.role === "user" ? "" : `<span class="bot-a">${I.orb}</span>`}<p>${esc(m.text)}</p></div>`).join("") : `<div class="hello"><span class="hello-o">${I.orb}</span><h3>¿Qué quieres aprender?</h3><p>Precios públicos, gráficas y conceptos.</p><div class="sugg">${asks.map((x) => `<button type="button" data-ask="${x[0]}">${ic(x[2])}${x[1]}</button>`).join("")}</div></div>`}</div>
       <div class="composer">${msgs.length ? `<div class="chips" data-keep="asks">${asks.map((x) => `<button type="button" class="chip" data-ask="${x[0]}">${ic(x[2])}${x[1]}</button>`).join("")}</div>` : ""}
       <div class="cbar2">${ibtn("mic", 'data-act="ai-mic"', "Micrófono")}<input id="ai-text" autocomplete="off" enterkeyhint="send" placeholder="Escribe tu pregunta" aria-label="Pregunta"><button type="button" class="ibtn send" data-act="ai-send" aria-label="Enviar" disabled>${ic("send")}</button></div>
       <small class="cnote">El asistente no ejecuta operaciones.</small></div></div>`;
@@ -1032,6 +1033,7 @@
     const key = a.pair + n + wide;
     if (box._key !== key) {
       box._key = key;
+      box.classList.toggle("long", a.decimals >= 8);
       const row = (c) => `<button type="button" class="lvl ${c}" data-lvl=""><i></i><span class="num"></span><span class="num"></span></button>`;
       const col = (c, k) => `<div class="lvls ${k}">${row(c).repeat(n)}</div>`;
       const tk = withTick(a);
@@ -1886,6 +1888,7 @@
   fab.addEventListener("pointerup", dropFab);
   fab.addEventListener("pointercancel", dropFab);
   view.addEventListener("scroll", () => {
+    if (view.scrollLeft) view.scrollLeft = 0;
     fab.classList.add("tuck");
     clearTimeout(tuckT);
     tuckT = setTimeout(() => fab.classList.remove("tuck"), 700);
