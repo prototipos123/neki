@@ -4,9 +4,9 @@
   function theme() {
     const light = document.documentElement.dataset.theme === "light";
     return {
-      bg: light ? "#f4f7fb" : "#101722",
-      text: light ? "#334155" : "#cbd5e1",
-      grid: light ? "#e2e8f0" : "#1e293b",
+      bg: light ? "#f5f6f8" : "#181a20",
+      text: light ? "#5e6875" : "#848e9c",
+      grid: light ? "#e2e6eb" : "#2b3139",
       up: getComputedStyle(document.documentElement).getPropertyValue("--up").trim() || "#10b981",
       down: getComputedStyle(document.documentElement).getPropertyValue("--down").trim() || "#f43f5e"
     };

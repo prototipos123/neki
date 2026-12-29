@@ -89,7 +89,7 @@
     document.documentElement.dataset.theme = theme;
     document.documentElement.dataset.colors = s.colors;
     document.documentElement.lang = s.lang;
-    document.querySelector('meta[name="theme-color"]').content = theme === "light" ? "#f4f7fb" : "#0f141c";
+    document.querySelector('meta[name="theme-color"]').content = theme === "light" ? "#f5f6f8" : "#181a20";
   }
   function go(route, push) {
     if (push !== false && ui.route !== route) ui.stack.push(ui.route);
@@ -149,10 +149,10 @@
     if (M.status() === "error" && !list.some((a) => a.ticker)) return '<div class="error">' + M.error() + ' <button class="btn" data-act="retry">Reintentar</button></div>';
     if (!list.length) return '<div class="empty">No hay activos para este filtro.</div>';
     const favs = S.get().favorites;
-    return '<div class="list">' + list.map((a) => {
+    return '<div class="market-head"><span>Activo</span><span></span><span>Precio</span><span></span></div><div class="list">' + list.map((a) => {
       const t = a.ticker;
       const ch = t ? t.change : 0;
-      return '<div class="asset-row"><button data-open="' + a.symbol + '"><span><b>' + a.symbol + '</b> <span class="muted">' + a.name + '</span><br><span class="muted num">' + (t ? fmt(t.quoteVolume, 0) : "—") + ' USDT</span></span><span style="text-align:right"><b class="num" data-live-price="' + a.pair + '">' + (t ? fmt(t.price, a.decimals) : "—") + '</b><br><span class="num ' + (ch >= 0 ? "up" : "down") + '" data-live-change="' + a.pair + '">' + (t ? (ch >= 0 ? "+" : "") + ch.toFixed(2) + "%" : "—") + '</span></span></button><button class="chip" data-fav="' + a.symbol + '" aria-label="Favorito">' + (favs.includes(a.symbol) ? "★" : "☆") + "</button></div>";
+      return '<div class="asset-row"><button data-open="' + a.symbol + '"><span><b>' + a.symbol + '</b><br><span class="muted">' + a.name + '</span></span><canvas class="mini-spark" data-spark="' + a.symbol + '"></canvas><span><b class="num" data-live-price="' + a.pair + '">' + (t ? fmt(t.price, a.decimals) : "—") + '</b><br><span class="num ' + (ch >= 0 ? "up" : "down") + '" data-live-change="' + a.pair + '">' + (t ? (ch >= 0 ? "+" : "") + ch.toFixed(2) + "%" : "—") + '</span></span></button><button class="fav" data-fav="' + a.symbol + '" aria-label="Favorito">' + (favs.includes(a.symbol) ? "★" : "☆") + "</button></div>";
     }).join("") + "</div>";
   }
 
@@ -174,7 +174,7 @@
   }
 
   function header(title, backable) {
-    return '<div class="top">' + (backable ? '<button class="icon-btn" data-act="back" aria-label="' + t("back") + '">←</button>' : "") + '<button class="icon-btn" data-go="profile" aria-label="' + t("profile") + '">N</button><h2>' + title + '</h2><button class="icon-btn" data-go="wallet" aria-label="' + t("wallet") + '">◇</button><button class="icon-btn" data-go="notices" aria-label="Notificaciones">●</button><button class="icon-btn" data-go="settings" aria-label="' + t("settings") + '">⚙</button></div>';
+    return '<div class="top">' + (backable ? '<button class="icon-btn" data-act="back" aria-label="' + t("back") + '">←</button>' : "") + '<button class="icon-btn brand" data-go="profile" aria-label="' + t("profile") + '"><i>N</i></button><h2>' + title + '</h2><button class="icon-btn" data-go="wallet" aria-label="' + t("wallet") + '">◇</button><button class="icon-btn" data-go="notices" aria-label="Notificaciones">●</button><button class="icon-btn" data-go="settings" aria-label="' + t("settings") + '">⚙</button></div>';
   }
 
   function home() {
@@ -184,13 +184,12 @@
     const start = ranked.length ? ui.trendAt % ranked.length : 0;
     const trends = ranked.slice(start, start + 4).concat(ranked.slice(0, Math.max(0, start + 4 - ranked.length)));
     const favs = M.all().filter((a) => S.get().favorites.includes(a.symbol));
-    return header(t("demo"), false) +
-      '<svg class="art" viewBox="0 0 320 92" aria-hidden="true"><rect x="8" y="18" width="70" height="56" rx="14" fill="#123044"/><path d="M24 58 L40 40 L54 48 L70 28" fill="none" stroke="#38bdf8" stroke-width="3"/><circle cx="250" cy="46" r="26" fill="#1e293b"/><path d="M250 28 v36 M236 46 h28" stroke="#a5b4fc" stroke-width="3"/></svg>' +
+    return header("Novax", false) +
       '<label class="search"><span>⌕</span><input id="home-q" placeholder="' + t("search") + '" value="' + ui.q.replace(/"/g, "") + '"></label>' +
       '<div class="chips" id="trends">' + trends.map((a) => '<button class="chip" data-open="' + a.symbol + '">' + a.symbol + " " + a.ticker.change.toFixed(1) + "%</button>").join("") + "</div>" +
       (favs.length ? '<div class="chips">' + favs.map((a) => '<button class="chip on" data-open="' + a.symbol + '">★ ' + a.symbol + "</button>").join("") + "</div>" : "") +
-      '<section class="balance"><div class="muted">Patrimonio virtual estimado</div><h2 class="num">' + (hidden ? "••••" : money(eq)) + '</h2><div class="muted">Spot + fondos + earn · simulado</div><div class="row" style="margin-top:10px"><button class="btn" data-go="deposit">Añadir fondos</button><button class="btn ghost" data-act="toggle-bal">' + (hidden ? "Mostrar" : "Ocultar") + '</button></div></section>' +
-      '<div class="row"><button class="chip" data-car="-1" aria-label="Anterior">‹</button><button class="chip" data-car="1" aria-label="Siguiente">›</button></div><div class="carousel" id="home-car">' +
+      '<section class="balance"><div class="balance-line"><div><div class="muted">Patrimonio virtual estimado</div><h2 class="num">' + (hidden ? "••••" : money(eq)) + '</h2><div class="muted">Spot + fondos + earn · simulado</div></div><button class="btn" data-go="deposit">Añadir fondos</button></div><button class="btn ghost" data-act="toggle-bal" style="margin-top:8px">' + (hidden ? "Mostrar" : "Ocultar") + '</button></section>' +
+      '<div class="row"><button class="chip ctrl" data-car="-1" aria-label="Anterior">‹</button><button class="chip ctrl" data-car="1" aria-label="Siguiente">›</button></div><div class="carousel" id="home-car">' +
         '<button class="card" data-go="deposit"><h3>Depósito demo</h3><p class="muted">Acredita saldo virtual. No es un pago real.</p></button>' +
         '<button class="card" data-go="p2p"><h3>P2P informativo</h3><p class="muted">Ofertas de ejemplo para aprender el flujo.</p></button>' +
         '<button class="card" data-go="convert"><h3>Conversión</h3><p class="muted">Cambia activos virtuales con precio público.</p></button>' +
@@ -391,6 +390,13 @@
     box.innerHTML = html;
   }
 
+  function paintSparks() {
+    document.querySelectorAll("[data-spark]").forEach((canvas) => {
+      const symbol = canvas.getAttribute("data-spark");
+      const tick = M.get(symbol + "USDT");
+      C.spark(canvas, sparkValues(symbol), !tick || tick.change >= 0);
+    });
+  }
   function paintLive() {
     M.ASSETS.forEach((a) => {
       const t = M.get(a.pair);
@@ -488,7 +494,14 @@
     };
     const fn = map[ui.route] || home;
     view.innerHTML = '<div class="screen-enter">' + fn() + "</div>";
-    nav.innerHTML = NAV.map((n) => '<button data-go="' + n[0] + '" class="' + (ui.route === n[0] ? "on" : "") + '">' + t(n[0]) + "</button>").join("");
+    const icons = {
+      home: '<svg viewBox="0 0 24 24"><path d="M4 11.5 12 5l8 6.5V20H4z"/></svg>',
+      markets: '<svg viewBox="0 0 24 24"><path d="M4 16l5-5 4 3 7-8"/></svg>',
+      trading: '<svg viewBox="0 0 24 24"><path d="M7 7h10M7 12h10M7 17h6"/></svg>',
+      futures: '<svg viewBox="0 0 24 24"><path d="M5 19V9m7 10V5m7 14v-7"/></svg>',
+      assets: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 8v8M9 12h6"/></svg>'
+    };
+    nav.innerHTML = NAV.map((n) => '<button data-go="' + n[0] + '" class="' + (ui.route === n[0] ? "on" : "") + '">' + icons[n[0]] + t(n[0]) + "</button>").join("");
     afterRender();
   }
 
@@ -509,6 +522,7 @@
     renderTasks();
     renderCal();
     paintLive();
+    paintSparks();
     renderBook();
     const homeSpark = document.getElementById("home-spark");
     if (homeSpark) {
@@ -921,6 +935,7 @@
   let marketPainted = false;
   M.on(() => {
     paintLive();
+    paintSparks();
     renderBook();
     settleMarket();
     if (!marketPainted && (M.status() === "ready" || M.status() === "error")) {
