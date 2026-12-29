@@ -1,24 +1,24 @@
 <!doctype html>
-<html lang="es">
+<html lang="es" data-theme="dark">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1,user-scalable=no">
-<meta name="theme-color" content="#181a20">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1,user-scalable=no,interactive-widget=resizes-content">
+<meta name="theme-color" content="#0e0f14">
 <title>Novax DEMO</title>
 <link rel="icon" href="favicon-64.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="demo/styles.css">
 </head>
 <body>
 <div class="app" id="app">
-  <div class="demo-bar">DEMO · fondos virtuales · no es una cuenta real</div>
-  <main class="view" id="view" aria-live="polite"></main>
+  <div class="demo-bar"><b>DEMO</b><span>Fondos virtuales · sin dinero real</span></div>
+  <div class="stage" id="stage"><main class="view" id="view"></main></div>
   <nav class="nav" id="nav" aria-label="Principal"></nav>
-  <button class="fab" id="fab" aria-label="Abrir asistente">AI</button>
+  <button class="fab" id="fab" aria-label="Abrir asistente"></button>
   <div class="toast" id="toast" role="status"></div>
-  <div class="modal" id="modal" role="dialog" aria-modal="true"><div class="sheet" id="sheet"></div></div>
+  <div class="modal" id="modal" role="dialog" aria-modal="true"><div class="sheet"><div class="grab" id="grab"><i></i></div><div class="sheet-body" id="sheet"></div></div></div>
 </div>
 <script src="https://unpkg.com/lightweight-charts@4.2.3/dist/lightweight-charts.standalone.production.js"></script>
 <script src="demo/sim.js"></script>
@@ -26,6 +26,7 @@
 <script src="demo/market.js"></script>
 <script src="demo/charts.js"></script>
 <script src="demo/ai.js"></script>
+<script src="demo/icons.js"></script>
 <script src="demo/app.js"></script>
 </body>
 </html>
